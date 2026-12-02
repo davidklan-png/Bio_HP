@@ -595,7 +595,7 @@ describe('name search (TASK-014): page wiring (source level)', () => {
     for (const s of ['種まで同定された記録のある地域', 'Areas with species-level records', 'fd-map__outline--dash', 'id="fd-legend-name"']) assert.ok(inc.includes(s), s);
     assert.ok(inc.includes('島・地名・学名・和名で検索') && inc.includes('Search islands, places, scientific or Japanese names'), 'label and placeholder');
     assert.strictEqual((inc.match(/Search islands, places, scientific or Japanese names/g) || []).length, 2, 'label and placeholder');
-    assert.ok(inc.includes('?v=2026-11-27-1'), 'CSS stamp bumped');
+    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped');
     assert.ok(/\.fd-legend__name \{ display: none; \}/.test(css) && /\.fd-legend__name\.is-on \{ display: contents; \}/.test(css));
     assert.ok(/\.fd-legend i\.fd-map__outline \{[^}]*border: 2px solid var\(--fd-sel-core\)/.test(css) && !/--fd-name/.test(css), 'outline swatches reuse the selection tokens: no new colour token');
     assert.ok(/\.fd-name \.fd-seg button \{ min-height: 44px; \}/.test(css), '44 px targets in the secondary list');
@@ -680,7 +680,7 @@ describe('name search (TASK-015): page wiring (source level)', () => {
     const rg = /    function renderGroups\(groups\) \{([\s\S]*?)\n    \}\n    function run\(\) \{/.exec(src)[1];
     assert.ok(/families: 'sgFamilies'/.test(src), 'the 科 group has a head');
     assert.ok(/item\.family[\s\S]*?selectFamily\(item\.family, 'search'\)/.test(rg), 'a family option opens the family panel');
-    assert.ok(/item\.ja \? ' <span lang="ja" class="fd-ja">'/.test(rg), 'a species option shows its 和名');
+    assert.ok(/jaHtml\(item\.ja, 'fd-ja'\)/.test(rg), 'a species option shows its 和名 (jaHtml, TASK-019)');
     assert.ok(/t\('formerly'\)\.replace\('\{name\}', item\.syn\)/.test(rg), 'a synonym hit shows the synonym it matched');
     assert.ok(/function selectFamily\(family, source\) \{[\s\S]*?familyGenera\(names\.rows, nameIndex\.rows, family\)/.test(src), 'the panel lists the family\'s genera');
     assert.ok(/n\.id === 'family' \? 'chipFamily' : n\.id === 'square' \? 'chipSquare' : 'chipSpecies'/.test(fn('nameChip')), 'the 表示中 line gains a 科 chip (and a マス chip, TASK-017)');
@@ -713,5 +713,257 @@ describe('name search (TASK-015): page wiring (source level)', () => {
   });
   it('the fold helpers and the panel builder are exported for these tests', () => {
     for (const k of ['foldName', 'readSpeciesNames', 'nameIndexTrusted', 'familyGenera', 'editWithin1']) assert.ok(fd[k], k + ' exported');
+  });
+});
+
+// ---- TASK-019: names.json v2. Rows grow to [和名|null, genus_slug, family|null, [synonyms],
+// name_ja_source|null, [ja_aliases]]; the top level gains genera_ja {COL slug: 和名},
+// families_ja {family: 和名} and the required sources object. Invented names only, like ROWS.
+describe('Japanese names v2 (TASK-019): reader', () => {
+  const EXTRA2 = EXTRA.map((r) => r.concat([r[0] ? 'wikipedia' : null, []]));
+  EXTRA2[0] = ['ハツダケ', 'lactarius', 'Russulaceae', [], 'katsumoto', ['ハツタケ']];
+  EXTRA2[3] = ['キハツ', 'lactarius', 'Russulaceae', [], 'col', ['ニガハツ']];
+  EXTRA2[9] = ['ベニテングタケ', 'amanita', 'Amanitaceae', ['Agaricus muscarius'], 'col', ['タマゴテングタケ']];
+  const GENERA_JA = { lactarius: 'チチタケ属', russula: 'ベニタケ属', amanita: 'テングタケ属' };
+  const FAMILIES_JA = { Russulaceae: 'ベニタケ科', Amanitaceae: 'テングタケ科' };
+  const SOURCES = {
+    katsumoto: { citation_ja: '細矢剛（2026）『勝本（2010）に基づく菌類和名リスト』', citation_en: 'Hosoya T (2026), *List of local names of fungi based on Katsumoto (2010)*',
+      institution_ja: '国立科学博物館・日本菌学会データベース委員会', institution_en: 'National Museum of Nature and Science / Mycological Society of Japan',
+      licence: 'CC BY 4.0', doi: '10.15468/crzeuv' },
+    col: { citation_ja: 'カタログ・オブ・ライフ', citation_en: 'Catalogue of Life', licence: 'CC BY 4.0', url: 'https://www.catalogueoflife.org/' },
+    wikipedia: { citation_ja: '日本語版ウィキペディアの記事名', citation_en: 'Japanese Wikipedia article titles' }
+  };
+  const v2 = (over) => Object.assign({ schema_version: 2, snapshot: SNAP, generated: '2026-12-02', species: EXTRA2, genera_ja: GENERA_JA, families_ja: FAMILIES_JA, sources: SOURCES }, over);
+  const summary = { status: 'ready', rows: ROWS, indexSnap: SNAP };
+
+  it('accepts v1 unchanged and v2 with its maps and sources', () => {
+    const v1 = fd.readSpeciesNames({ schema_version: 1, snapshot: SNAP, species: EXTRA });
+    assert.deepStrictEqual([v1.ok, v1.version, v1.rows.length, v1.genera_ja, v1.families_ja, v1.sources], [true, 1, EXTRA.length, undefined, undefined, undefined]);
+    const r = fd.readSpeciesNames(v2());
+    assert.deepStrictEqual([r.ok, r.version, r.rows.length, r.genera_ja, r.families_ja, r.sources], [true, 2, EXTRA2.length, GENERA_JA, FAMILIES_JA, SOURCES]);
+    const bare = fd.readSpeciesNames(v2({ genera_ja: undefined, families_ja: undefined })); // only sources is required
+    assert.deepStrictEqual([bare.ok, bare.genera_ja, bare.families_ja], [true, {}, {}]);
+  });
+  it('rejects an unknown version, a missing or empty sources object, bad maps and bad rows', () => {
+    for (const bad of [v2({ schema_version: 7 }), v2({ schema_version: '2' }), v2({ sources: undefined }), v2({ sources: {} }), v2({ sources: null }),
+      v2({ sources: { katsumoto: 'a bare string' } }), v2({ sources: { katsumoto: { licence: 'CC BY 4.0', doi: '10.15468/crzeuv' } } }), // no citation: nothing to credit by
+      v2({ genera_ja: { amanita: 7 } }), v2({ families_ja: 'x' }), v2({ genera_ja: [1] }),
+      v2({ species: [['アカハツ', 'a', 'Fam', [], 'nope', []]] }), v2({ species: [['アカハツ', 'a', 'Fam', [], null, 'x']] }), v2({ species: [['アカハツ', 'a', 'Fam', [], null, [7]]] }),
+      v2({ species: [['アカハツ', 'a', 'Fam', [], 5, []]] }), v2({ species: [['アカハツ', 'a', 'Fam', []]] }), // a v1-shaped row in a v2 file
+      v2({ snapshot: 'nope' }), v2({ species: 'x' })])
+      assert.strictEqual(fd.readSpeciesNames(bad).ok, false, JSON.stringify(bad));
+  });
+  it('an unknown version falls back to Phase 1: untrusted, so the page keeps its muted note and no 和名 search', () => {
+    const nm = fd.readSpeciesNames(v2({ schema_version: 7 }));
+    assert.strictEqual(fd.nameIndexTrusted(nm, null, summary, { snapshot: SNAP }), false);
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'ハツダケ', 8, null), { species: [], genera: [], families: [] });
+    assert.strictEqual(fd.noMatchKind('ハツダケ'), 'plain', 'a Japanese miss stays the generic one');
+  });
+  it('a v2 bundle is trusted like v1: by sha256, snapshot and row count', () => {
+    const nm = fd.readSpeciesNames(v2());
+    const index = { snapshot: SNAP, names_sha256: 'e'.repeat(64) };
+    assert.strictEqual(fd.nameIndexTrusted(nm, 'e'.repeat(64), summary, index), true);
+    assert.strictEqual(fd.nameIndexTrusted(nm, null, summary, index), true, 'no WebCrypto: snapshot and length alone decide');
+    assert.strictEqual(fd.nameIndexTrusted(nm, 'f'.repeat(64), summary, index), false, 'another sha');
+    assert.strictEqual(fd.nameIndexTrusted(nm, null, { status: 'ready', rows: ROWS.slice(1), indexSnap: SNAP }, index), false, 'a shorter summary misaligns');
+  });
+  it('the real published bundle is v1 and reads unchanged: no maps, no sources', () => {
+    const nm = fd.readSpeciesNames(realJson('names.json'));
+    assert.deepStrictEqual([nm.ok, nm.version, nm.rows.length, nm.genera_ja, nm.families_ja, nm.sources], [true, 1, 12022, undefined, undefined, undefined]);
+  });
+});
+
+describe('Japanese names v2 (TASK-019): search', () => {
+  const EXTRA2 = EXTRA.map((r) => r.concat([r[0] ? 'wikipedia' : null, []]));
+  EXTRA2[0] = ['ハツダケ', 'lactarius', 'Russulaceae', [], 'katsumoto', ['ハツタケ']];
+  EXTRA2[3] = ['キハツ', 'lactarius', 'Russulaceae', [], 'col', ['ニガハツ']];
+  EXTRA2[9] = ['ベニテングタケ', 'amanita', 'Amanitaceae', ['Agaricus muscarius'], 'col', ['タマゴテングタケ']];
+  const JA = { genera_ja: { lactarius: 'チチタケ属', russula: 'ベニタケ属', amanita: 'テングタケ属' }, families_ja: { Russulaceae: 'ベニタケ科', Amanitaceae: 'テングタケ科' } };
+  const s = (q) => fd.searchNames(ROWS, q, 8, EXTRA2, JA);
+  it('an alias reaches its species like the 和名, and the hit carries it for its 別名 label', () => {
+    assert.deepStrictEqual(s('ニガハツ').species.map((h) => [h.row[0], h.rank, h.ja, h.alias]), [['Lactarius vividus', 0, 'キハツ', 'ニガハツ']], 'the 和名 still rides along');
+    assert.deepStrictEqual(s('にがはつ').species[0].alias, 'ニガハツ', 'hiragana');
+    assert.deepStrictEqual(s('ハツタケ').species.map((h) => [h.row[0], h.rank, h.alias]), [['Lactarius hatsudake', 0, 'ハツタケ']], 'one kana off the 和名: the alias, exact');
+    assert.strictEqual(s('ハツダケ').species[0].alias, undefined, 'a hit the 和名 itself reached carries no 別名');
+    const stem = s('テングタケ').species; // テングタケ科 is Amanitaceae's 和名 too: its species rank like a Latin family query
+    assert.deepStrictEqual([stem.length, stem.map((h) => h.rank)], [4, [0, 0, 0, 0]]);
+    assert.deepStrictEqual([stem[0].row[0], stem[0].ja, stem[0].alias], ['Amanita muscaria', 'ベニテングタケ', undefined],
+      'a 和名 substring wins over an equal alias substring: the primary name is named, no 別名');
+    assert.deepStrictEqual(s('テング').species.map((h) => [h.rank, h.alias]), [[1, undefined], [1, undefined], [1, undefined], [1, undefined]],
+      'a prefix of the family 和名 reaches them first; the 和名 substring is no better, and no 別名 is named');
+    assert.deepStrictEqual(s('タマゴテングタケ').species.map((h) => [h.row[0], h.rank, h.alias, h.syn]), [['Amanita muscaria', 0, 'タマゴテングタケ', undefined]], 'an alias hit carries no 旧名');
+    assert.deepStrictEqual(s('agaricus muscarius').species.map((h) => [h.row[0], h.syn, h.alias]), [['Amanita muscaria', 'Agaricus muscarius', undefined]], 'a synonym hit carries no 別名');
+    assert.strictEqual(s('muscarius').species[0].syn, 'Agaricus muscarius', 'the synonym path is unchanged');
+  });
+  it('a genus 和名 finds its genus, typed with or without 属, kana either way; the hit carries the 和名', () => {
+    for (const q of ['テングタケ', 'テングタケ属', 'てんぐたけ']) {
+      const g = s(q).genera[0];
+      assert.deepStrictEqual([g.genus, g.rank, g.ja], ['Amanita', 0, 'テングタケ属'], q);
+    }
+    assert.deepStrictEqual(s('てんぐた').genera.map((g) => [g.genus, g.rank]), [['Amanita', 1]], 'hiragana, a prefix');
+    assert.deepStrictEqual(s('チチタケ').genera.map((g) => [g.genus, g.rank, g.ja]), [['Lactarius', 0, 'チチタケ属']]);
+    assert.deepStrictEqual(s('タケ').genera.map((g) => g.genus), ['Amanita', 'Lactarius', 'Russula'], 'a substring over the 和名; ties by size, then name');
+    assert.deepStrictEqual(s('テングタケ').genera, [{ genus: 'Amanita', rank: 0, ja: 'テングタケ属' }], 'no extra keys on a hit');
+  });
+  it('a family 和名 finds its family and ranks its species, typed with or without 科', () => {
+    assert.deepStrictEqual(s('ベニタケ科').families, [{ family: 'Russulaceae', rank: 0, n: 6, ja: 'ベニタケ科' }]);
+    assert.deepStrictEqual(s('ベニタケ科').species.map((h) => h.rank), [0, 0, 0, 0, 0, 0], 'ranked like a Latin family query');
+    assert.deepStrictEqual(s('ベニタケ科').species.map((h) => h.row[0]),
+      ['Russula vesca', 'Lactarius hatsudake', 'Lactarius vividus', 'Russula hatsudake', 'Lactarius hatusensis', 'Lactarius hatsudake var. minor']);
+    assert.deepStrictEqual(s('ベニタケ').families.map((f) => [f.family, f.rank]), [['Russulaceae', 0]], 'without 科');
+    assert.deepStrictEqual(s('ベニタケ').genera.map((g) => g.genus), ['Russula'], 'and its genus too: ベニタケ属');
+    assert.strictEqual(s('べにたけ').families[0].family, 'Russulaceae', 'hiragana');
+    assert.deepStrictEqual(s('Amanita muscaria').families, [], 'a binomial still names no family');
+  });
+  it('a v1 bundle behaves exactly as before: no aliases, no genus or family 和名', () => {
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'テングタケ', 8, EXTRA), { species: [], genera: [], families: [] });
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'ベニタケ科', 8, EXTRA).families, []);
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'ニガハツ', 8, EXTRA).species, []);
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'ニガハツ', 8, EXTRA2, null).species.map((h) => [h.row[0], h.alias]), [['Lactarius vividus', 'ニガハツ']],
+      'aliases ride the rows, not the maps: they match without them');
+    assert.deepStrictEqual(fd.searchNames(ROWS, 'タマゴテングタケ', 8, EXTRA2, null).genera, []);
+  });
+  it('a fixture without the queried 和名 returns the generic no-match', () => {
+    assert.deepStrictEqual(s('モドキダケ'), { species: [], genera: [], families: [] });
+    assert.strictEqual(fd.noMatchKind('モドキダケ'), 'plain');
+    assert.strictEqual(fd.noMatchKind('テングタケ'), 'plain');
+  });
+  it('searchAll passes the maps through: テングタケ lists the genus first, with its 和名, then the species, then the family', () => {
+    const groups = fd.searchAll('テングタケ', { names: { rows: ROWS, extra: EXTRA2, ja: JA } });
+    assert.deepStrictEqual(groups.map((g) => g.group), ['genera', 'species', 'families']);
+    assert.deepStrictEqual(groups[0].items, [{ genus: 'Amanita', rank: 0, ja: 'テングタケ属' }]);
+    assert.deepStrictEqual(groups[2].items, [{ family: 'Amanitaceae', rank: 0, n: 4, ja: 'テングタケ科' }]);
+  });
+  it('the real bundle is v1: the same query over it adds nothing it did not already do', () => {
+    const rows = fd.readSpeciesSummary(realJson('summary.json')).rows;
+    const extra = fd.readSpeciesNames(realJson('names.json')).rows;
+    assert.deepStrictEqual(fd.searchNames(rows, 'テングタケ', 8, extra, { genera_ja: { amanita: 'テングタケ属' }, families_ja: {} }).genera.map((g) => [g.genus, g.rank, g.ja]),
+      [['Amanita', 0, 'テングタケ属']], 'a v2 map over the real rows finds the real genus');
+  });
+});
+
+describe('Japanese names v2 (TASK-019): attribution from data', () => {
+  const src = () => readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const SOURCES = {
+    katsumoto: { citation_ja: '細矢剛（2026）『勝本（2010）に基づく菌類和名リスト』', citation_en: 'Hosoya T (2026), *List of local names of fungi based on Katsumoto (2010)*',
+      institution_ja: '国立科学博物館・日本菌学会データベース委員会', institution_en: 'National Museum of Nature and Science / Mycological Society of Japan',
+      licence: 'CC BY 4.0', doi: '10.15468/crzeuv' },
+    col: { citation_ja: 'カタログ・オブ・ライフ', citation_en: 'Catalogue of Life', licence: 'CC BY 4.0', url: 'https://www.catalogueoflife.org/' },
+    wikipedia: { citation_ja: '日本語版ウィキペディアの記事名', citation_en: 'Japanese Wikipedia article titles' }
+  };
+  const text = (h) => h.replace(/<[^>]+>/g, '');
+  it('names every source the data carries, in precedence order, with the expected wording', () => {
+    const ja = fd.attributionHtml(SOURCES, 'ja');
+    assert.strictEqual(text(ja), '和名は、細矢剛（2026）『勝本（2010）に基づく菌類和名リスト』（国立科学博物館・日本菌学会データベース委員会、CC BY 4.0、doi:10.15468/crzeuv）を優先し、次にカタログ・オブ・ライフ（CC BY 4.0）、最後に日本語版ウィキペディアの記事名を使っています。');
+    const en = fd.attributionHtml(SOURCES, 'en');
+    assert.strictEqual(text(en), 'Japanese names follow Hosoya T (2026), List of local names of fungi based on Katsumoto (2010), National Museum of Nature and Science / Mycological Society of Japan (CC BY 4.0, doi:10.15468/crzeuv). Where it has none we use Catalogue of Life (CC BY 4.0), then Japanese Wikipedia article titles.');
+    assert.ok(/<i>List of local names of fungi based on Katsumoto \(2010\)<\/i>/.test(en), 'a citation marks an italic title as *…*; the data carries no markup');
+    assert.strictEqual((ja.match(/<a href="https:\/\/doi\.org\/10\.15468\/crzeuv" target="_blank" rel="noopener">/g) || []).length, 2, 'the citation and its DOI link to doi.org');
+    assert.ok(/<a href="https:\/\/www\.catalogueoflife\.org\/" target="_blank" rel="noopener">カタログ・オブ・ライフ<\/a>（CC BY 4.0）/.test(ja), 'COL is linked (TASK-019: link COL)');
+    assert.ok(!/href="javascript:/.test(ja + en), 'no scheme but https');
+  });
+  it('the Katsumoto citation appears only when it is in sources; the sentence follows the count', () => {
+    const noK = { col: SOURCES.col, wikipedia: SOURCES.wikipedia };
+    assert.ok(!/細矢|Hosoya/.test(fd.attributionHtml(noK, 'ja') + fd.attributionHtml(noK, 'en')), 'no Katsumoto claim without the data');
+    assert.strictEqual(text(fd.attributionHtml(noK, 'ja')), '和名は、カタログ・オブ・ライフ（CC BY 4.0）を優先し、次に日本語版ウィキペディアの記事名を使っています。');
+    assert.strictEqual(text(fd.attributionHtml(noK, 'en')), 'Japanese names follow Catalogue of Life (CC BY 4.0). Where it has none we use Japanese Wikipedia article titles.');
+    const wiki = { wikipedia: SOURCES.wikipedia };
+    assert.strictEqual(fd.attributionHtml(wiki, 'ja'), '和名は日本語版ウィキペディアの記事名を使っています。');
+    assert.strictEqual(fd.attributionHtml(wiki, 'en'), 'Japanese names come from Japanese Wikipedia article titles.');
+    assert.strictEqual(fd.attributionHtml({}, 'ja'), '');
+    assert.strictEqual(fd.attributionHtml(null, 'en'), '');
+    assert.strictEqual(fd.attributionHtml({ col: { licence: 'CC BY 4.0' } }, 'en'), '', 'a source with no citation credits nothing');
+  });
+  it('a source the page does not know is still credited, after the known ones; a citation in one language only serves both', () => {
+    const extra = Object.assign({ mycobank: { citation_en: 'MycoBank', licence: 'CC BY-SA 4.0' } }, SOURCES);
+    assert.ok(text(fd.attributionHtml(extra, 'en')).endsWith(', then MycoBank (CC BY-SA 4.0).'));
+    assert.ok(text(fd.attributionHtml(extra, 'ja')).endsWith('、最後にMycoBank（CC BY-SA 4.0）を使っています。'), 'no JA citation: the EN one, in the JA shape');
+    const generic = { col: { citation: 'Catalogue of Life', licence: 'CC BY 4.0' } };
+    assert.strictEqual(fd.attributionHtml(generic, 'ja'), '和名はCatalogue of Life（CC BY 4.0）を使っています。', 'citation alone serves both languages');
+  });
+  it('escapes a licence and a citation, and drops a DOI or URL that does not look like one', () => {
+    const s = { col: { citation_en: 'X', licence: '<b>', doi: 'javascript:alert(1)', url: 'javascript:alert(1)' } };
+    assert.strictEqual(fd.attributionHtml(s, 'en'), 'Japanese names come from X (&lt;b&gt;).');
+    assert.strictEqual(fd.attributionHtml({ col: { citation_en: '<b>*T*</b> & Co' } }, 'en'), 'Japanese names come from &lt;b&gt;<i>T</i>&lt;/b&gt; &amp; Co.');
+    assert.strictEqual(fd.attributionHtml({ col: { citation_en: 'X', doi: '10.1/short' } }, 'en'), 'Japanese names come from X.', 'a DOI needs a registrant prefix');
+  });
+  it('the Data section lists each source that has a DOI, with the DOI linked', () => {
+    assert.strictEqual(fd.sourceDoiHtml(SOURCES, 'ja'), '<li>細矢剛（2026）『勝本（2010）に基づく菌類和名リスト』 — <a href="https://doi.org/10.15468/crzeuv" target="_blank" rel="noopener">doi.org/10.15468/crzeuv</a></li>');
+    assert.ok(fd.sourceDoiHtml(SOURCES, 'en').startsWith('<li>Hosoya T (2026), <i>List of local names'), 'the same citation as the attribution');
+    assert.strictEqual(fd.sourceDoiHtml({ col: SOURCES.col, wikipedia: SOURCES.wikipedia }, 'ja'), '', 'COL has a URL, not a DOI: the download list stays DOIs only');
+    assert.strictEqual(fd.sourceDoiHtml(null, 'en'), '');
+  });
+  it('the three source tags and the 別名 label are paired EN/JA', () => {
+    assert.deepStrictEqual(['katsumoto', 'col', 'wikipedia'].map((k) => [fd.st('src_' + k, 'ja'), fd.st('src_' + k, 'en')]),
+      [['出典：勝本（2010）', 'Source: Katsumoto 2010'], ['出典：COL', 'Source: COL'], ['出典：Wikipedia', 'Source: Wikipedia']]);
+    for (const k of ['src_katsumoto', 'src_col', 'src_wikipedia', 'attrOne', 'attrMany', 'attrThen']) {
+      const m = new RegExp("\\n    " + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src());
+      assert.ok(m, k + ' must be a paired [EN, JA] string');
+    }
+    assert.ok(src().includes("also: ['(also {name})', '（別名：{name}）']"));
+  });
+  it('the pure helpers are exported', () => {
+    for (const k of ['attributionHtml', 'sourceDoiHtml', 'jaHtml']) assert.ok(fd[k], k + ' exported');
+    assert.strictEqual(fd.jaHtml('テングタケ属', 'fd-ja'), ' <span lang="ja" class="fd-ja">テングタケ属</span>');
+    assert.strictEqual(fd.jaHtml('テングタケ属'), ' <span lang="ja">テングタケ属</span>');
+    assert.strictEqual(fd.jaHtml(null, 'fd-ja'), '');
+  });
+});
+
+// ---- TASK-019 page wiring (source level): the attribution toggles by version, the Data
+// section gains the DOIs, the combobox and panels show the new 和名, the species panel tags its source.
+describe('Japanese names v2 (TASK-019): page wiring (source level)', () => {
+  const src = () => readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
+  const fn = (name) => { const m = new RegExp('\\n( +)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src()); assert.ok(m, name + ' found'); return m[2]; };
+
+  it('the attribution and the Data DOIs render from the loaded bundle and toggle by version; v1 keeps TASK-018\'s line', () => {
+    assert.ok(/renderNameSources\(nm\);/.test(fn('loadNameIndex')), 'a ready bundle renders them');
+    assert.ok(/nameIndex\.status = 'idle';[\s\S]*?renderNameSources\(null\);/.test(src()), 'a dropped bundle restores the v1 line');
+    const r = fn('renderNameSources');
+    assert.ok(/var v2on = !!\(nm && nm\.sources\);/.test(r), 'v2 is whatever carries sources: never a hard-coded claim');
+    assert.ok(/v1\.hidden = v2on;/.test(r) && /v2\.innerHTML = v2on \? attributionHtml\(nm\.sources, lang\) : '';/.test(r), 'one variant shown at a time');
+    assert.ok(/list\.innerHTML = html; list\.hidden = !html;/.test(r), 'the DOI list is empty and hidden without v2');
+    assert.ok(/<span id="fd-ja-attr-v1">和名は日本語版ウィキペディアの記事名から取得しています（現在は一部の種のみ）。<\/span><span id="fd-ja-attr-v2" hidden><\/span>/.test(inc), 'JA: TASK-018\'s sentence is the v1 variant, v2 hidden beside it');
+    assert.ok(/<span id="fd-ja-attr-v1">Japanese names come from Japanese Wikipedia article titles \(some species only, for now\)\.<\/span> <span id="fd-ja-attr-v2" hidden><\/span>/.test(inc), 'EN: the same');
+    assert.ok(/<ul class="fd-method__list" id="fd-names-sources" hidden><\/ul>/.test(inc) &&
+      inc.indexOf('id="fd-names-sources"') > inc.indexOf('10.15468/dl.pzk484') && inc.indexOf('id="fd-names-sources"') < inc.indexOf('id="fd-sources"'), 'the DOIs join the Data section after the five downloads');
+    assert.ok(!/Katumoto|Katsumoto/.test(inc), 'the include still hard-codes no 和名 source');
+  });
+  it('the combobox shows the 別名 label and the 和名 beside genus and family results', () => {
+    const rg = /    function renderGroups\(groups\) \{([\s\S]*?)\n    \}\n    function run\(\) \{/.exec(src())[1];
+    assert.ok(/t\('also'\)\.replace\('\{name\}', item\.alias\)/.test(rg), 'an alias hit shows its 別名');
+    assert.strictEqual((rg.match(/jaHtml\(item\.ja, 'fd-ja'\)/g) || []).length, 3, 'species, family and genus options each show their 和名');
+    assert.strictEqual((rg.match(/item\.syn \?/g) || []).length, 1, 'the 旧名 label stays');
+  });
+  it('the panels show the 和名: genus and family titles, a family\'s genera, and a late bundle re-renders', () => {
+    const render = fn('renderNamePanel');
+    assert.ok(/title\.innerHTML = esc\(n\.label\) \+ jaHtml\(genusJa\(n\.label\)\);/.test(render), 'the 属 title');
+    assert.ok(/title\.innerHTML = esc\(n\.label\) \+ jaHtml\(familyJa\(n\.label\)\);/.test(render), 'the 科 title');
+    assert.ok(/jaHtml\(genusJa\(g\.genus\), 'fd-ja'\)/.test(fn('familyRowsHtml')), 'a family\'s genera carry theirs');
+    for (const f of ['selectGenus', 'showSpecies']) assert.ok(/ensureNameIndex\(\)\.then\(function \(\) \{ if \(state\.name === n\) \{[^}]*if \(n\.settled\) renderNamePanel\(\);/.test(fn(f)), f + ' re-renders a settled panel when the names land');
+    assert.ok(/genera_ja\[r\[1\]\] \|\| nm\.genera_ja\[tok\]/.test(fn('loadNameIndex')), 'the panel map is keyed by display token and reads the COL slug (r[1]), then the token');
+    assert.ok(/nameIndex\.ja = nm\.sources \? \{ genera_ja: nm\.genera_ja, families_ja: nm\.families_ja \} : null;/.test(fn('loadNameIndex')), 'a fresh object per load: the fold cache never outlives it');
+    assert.strictEqual((fn('genusJa').match(/nameIndex\.genusJaBy/g) || []).length, 1, 'the panel lookup reads the map');
+  });
+  it('the species panel tags the 和名 with the row\'s source, and the tagged 和名 is the row\'s own', () => {
+    const render = fn('renderNamePanel');
+    assert.ok(/var e = n\.entry, nr = speciesNameRow\(n\);[\s\S]*?var source = nr && nr\[0\] \? nr\[4\] : null;/.test(render), 'the names row and its source');
+    assert.ok(/jaHtml\(source \? nr\[0\] : \(e && e\.name_ja\) \|\| null\)/.test(render), 'v2: the row\'s 和名; v1 or none: the entry\'s');
+    assert.ok(/\(source \? ' <span class="fd-ja">' \+ esc\(st\('src_' \+ source, lang\)\) \+ '<\/span>' : ''\)/.test(render), 'a muted tag, v2 only');
+    const row = fn('speciesNameRow');
+    assert.ok(/if \(nameIndex\.status !== 'ready' \|\| names\.status !== 'ready'\) return null;/.test(row) && /speciesByKey\(names\.rows, n\.key\)/.test(row), 'resolved by key once both files are in');
+  });
+  it('the v2 maps join the query from memory; a genus 和名 is looked up by the row\'s COL slug, then its display token', () => {
+    const run = fn('run');
+    assert.ok(/extra: nameIndex\.status === 'ready' \? nameIndex\.rows : null, ja: nameIndex\.status === 'ready' \? nameIndex\.ja : null/.test(run), 'the maps ride the extra rows');
+    assert.ok(/var jf = ja && jqc \? jaWords\(ja\) : null;/.test(fn('searchNames')), 'folded once per bundle, only for a non-empty suffix-stripped query');
+    assert.ok(/jf\.genera\[e && e\.slugRaw\] \|\| jf\.genera\[w\[0\]\]/.test(fn('searchNames')), 'COL slug first, display token second');
+    assert.ok(/nameIndex\.pending = loadSpeciesBundle\(nameIndex, 'species\/names\.json',/.test(src()), 'the same shared fetch (TASK-017b)');
+    const start = src().slice(src().indexOf('function start() {'));
+    assert.ok(!/names\.json|loadNameIndex\(|ensureNameSearch\(|renderNameSources/.test(start), 'boot requests no names bundle, so the attribution waits for the data');
+  });
+  it('the include carries the bumped stamp', () => {
+    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped');
   });
 });

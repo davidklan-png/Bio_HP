@@ -913,7 +913,7 @@ describe('TASK-008: unified search markup', () => {
   it('deletes the picker and toggle CSS and bumps the stamp', () => {
     assert.ok(!css.includes('.fd-picker'), 'picker CSS gone');
     assert.ok(!css.includes('.fd-search__field'), 'joined-field CSS gone');
-    assert.ok(inc.includes('?v=2026-11-27-1'), 'CSS stamp bumped (TASK-018, again over TASK-017)');
+    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped (TASK-019, again over TASK-018)');
   });
   it('gives the leads table fixed columns and lets the prose column take the rest (TASK-020)', () => {
     assert.ok(/#fd-leads-table \{ table-layout: fixed; min-width: 630px; \}/.test(css), 'fixed layout with a floor, so narrow cards scroll instead of starving the last column');
@@ -1797,8 +1797,8 @@ describe('TASK-018: attribution, All-Japan label, mobile KPIs, species-on-map so
     assert.ok(/@media \(max-width: 599px\) \{\s*\.fd-kpis \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css),
       'a two-column grid under 600 px');
     assert.ok(/\.fd-kpi:last-child \{ grid-column: 1 \/ -1; \}/.test(css), 'the leads tile spans both columns');
-    assert.ok(/fungi-dashboard\.css' \| relative_url \}\}\?v=2026-11-27-1"/.test(inc), 'the CSS stamp is bumped');
-    assert.ok(!inc.includes('?v=2026-11-25-4'), 'the old stamp is gone');
+    assert.ok(/fungi-dashboard\.css' \| relative_url \}\}\?v=2026-12-02-1"/.test(inc), 'the CSS stamp is bumped');
+    assert.ok(!inc.includes('?v=2026-11-27-1'), 'the old stamp is gone');
   });
   it('mapSpeciesRank over the areas a visit opened keeps a 6th area\'s predecessors', () => {
     // The old path read the five-entry detail cache, so opening a 6th area evicted the

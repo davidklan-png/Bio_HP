@@ -97,7 +97,15 @@
     noPage: ['No public page for this taxon', 'この分類群の公開ページはありません'],
     gbifAria: ['Open in GBIF (new tab)', 'GBIFで開く（新しいタブ）'],
     markToxic: ['Toxic: see the MHLW risk profile', '毒：厚労省のリスクプロファイル参照'],
-    markEndemic: ['Listed as endemic in Hosoya et al. 2016', '2016年の保全状況に基づく固有種（細矢ほか 2016）']
+    markEndemic: ['Listed as endemic in Hosoya et al. 2016', '2016年の保全状況に基づく固有種（細矢ほか 2016）'],
+    // 和名 sources (TASK-019): the species panel's tag, and the attribution sentence the
+    // v2 sources object fills — the claims come from the data, only the frame is copy
+    src_katsumoto: ['Source: Katsumoto 2010', '出典：勝本（2010）'],
+    src_col: ['Source: COL', '出典：COL'],
+    src_wikipedia: ['Source: Wikipedia', '出典：Wikipedia'],
+    attrOne: ['Japanese names come from {s}.', '和名は{s}を使っています。'],
+    attrMany: ['Japanese names follow {first}. Where it has none we use {rest}.', '和名は、{first}を優先し、次に{rest}を使っています。'],
+    attrThen: [', then ', '、最後に']
   };
   function st(k, lang) { var p = SPECIES_T[k]; return lang === 'ja' ? p[1] : p[0]; }
   function readSpeciesIndex(d) {
@@ -571,17 +579,85 @@
     if (!(sum && sum.ok && index) || sum.snapshot !== index.snapshot) return false;
     return !fileSha || !index.summary_sha256 || fileSha === index.summary_sha256;
   }
-  // species/names.json (TASK-015): row i rides summary row i — [和名|null, genus_slug,
-  // family|null, [synonyms]]. It carries no scientific names; the display name comes from
-  // the summary row a hit belongs to.
+  // species/names.json (TASK-015, v1; TASK-019, v2): row i rides summary row i. v1:
+  // [和名|null, genus_slug, family|null, [synonyms]]. v2 adds name_ja_source (katsumoto |
+  // col | wikipedia | null) and [ja_aliases], and at the top the genus 和名 (genera_ja
+  // {COL slug: 和名}, the slug of r[1]), the family 和名 (families_ja {family: 和名}) and
+  // sources, which v2 requires: each 和名 source's citation, licence and DOI or URL, what
+  // the page's attribution renders from. Any other version or shape reads as unavailable, so
+  // search stays at its Phase 1 behaviour. It carries no scientific names; the display name
+  // comes from the summary row a hit belongs to.
+  var NAME_SOURCES = ['katsumoto', 'col', 'wikipedia'];
+  // A source's citation in the page's language, else its generic one, else the other
+  // language's: a source is credited in both however the data spells it.
+  function sourceCitation(s, lang) {
+    var v = isObj(s) && (s['citation_' + lang] || s.citation || s.citation_ja || s.citation_en);
+    return typeof v === 'string' && v ? v : '';
+  }
   function readSpeciesNames(d) {
-    if (!isObj(d) || d.schema_version !== 1 || !isSnap(d.snapshot) || !Array.isArray(d.species)) return { ok: false };
+    if (!isObj(d) || !isSnap(d.snapshot) || !Array.isArray(d.species)) return { ok: false };
+    var v = d.schema_version, arity = v === 1 ? 4 : v === 2 ? 6 : 0;
+    if (!arity) return { ok: false };
+    var isStr = function (s) { return typeof s === 'string'; };
     var rowsOk = d.species.every(function (r) {
-      return Array.isArray(r) && r.length >= 4 && (r[0] == null || typeof r[0] === 'string') &&
-        typeof r[1] === 'string' && (r[2] == null || typeof r[2] === 'string') &&
-        Array.isArray(r[3]) && r[3].every(function (s) { return typeof s === 'string'; });
+      return Array.isArray(r) && r.length >= arity && (r[0] == null || isStr(r[0])) &&
+        isStr(r[1]) && (r[2] == null || isStr(r[2])) && Array.isArray(r[3]) && r[3].every(isStr) &&
+        (v === 1 || ((r[4] == null || NAME_SOURCES.indexOf(r[4]) >= 0) && Array.isArray(r[5]) && r[5].every(isStr)));
     });
-    return rowsOk ? { ok: true, snapshot: d.snapshot, rows: d.species } : { ok: false };
+    if (!rowsOk) return { ok: false };
+    var out = { ok: true, version: v, snapshot: d.snapshot, rows: d.species };
+    if (v === 1) return out;
+    var strMap = function (m) { return isObj(m) && Object.keys(m).every(function (k) { return isStr(m[k]); }); };
+    // sources is required, and must credit something; the maps may be absent (empty)
+    if (!isObj(d.sources) || !Object.keys(d.sources).some(function (k) { return sourceCitation(d.sources[k], 'en'); }) ||
+      (d.genera_ja != null && !strMap(d.genera_ja)) || (d.families_ja != null && !strMap(d.families_ja))) return { ok: false };
+    out.genera_ja = d.genera_ja || {};
+    out.families_ja = d.families_ja || {};
+    out.sources = d.sources;
+    return out;
+  }
+  // ---- 和名 attribution (TASK-019), rendered from the v2 sources object so the page never
+  // names a source the data does not carry. Per source: citation (citation_ja / citation_en
+  // / citation), an optional institution, licence and DOI or URL. Every data string is
+  // escaped; a citation marks an italic title as *…* (the EN convention), so the pipeline
+  // never emits markup. A DOI or URL must look like one or it is dropped.
+  function sourceKeys(sources) {
+    // the known precedence first, then any other source in data order: nothing goes uncredited
+    return NAME_SOURCES.concat(Object.keys(sources || {}).filter(function (k) { return NAME_SOURCES.indexOf(k) < 0; }));
+  }
+  function sourceDoi(s) { return isObj(s) && typeof s.doi === 'string' && /^10\.\d{4,9}\/\S+$/.test(s.doi) ? s.doi : ''; }
+  function sourceUrl(s) { return isObj(s) && typeof s.url === 'string' && /^https?:\/\/\S+$/.test(s.url) ? s.url : ''; }
+  function citeHtml(c) { return esc(c).replace(/\*([^*]+)\*/g, '<i>$1</i>'); }
+  function sourceHtml(s, lang) {
+    var c = citeHtml(sourceCitation(s, lang));
+    if (!c) return '';
+    var str = function (x) { return typeof x === 'string' ? x : ''; };
+    var inst = str(s['institution_' + lang]) || str(s.institution);
+    var doi = sourceDoi(s), link = sourceUrl(s) || (doi ? 'https://doi.org/' + doi : '');
+    var tail = [esc(str(s.licence)), doi ? '<a href="https://doi.org/' + esc(doi) + '" target="_blank" rel="noopener">doi:' + esc(doi) + '</a>' : ''].filter(Boolean);
+    var cite = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + c + '</a>' : c;
+    return lang === 'ja'
+      ? cite + (inst || tail.length ? '（' + (inst ? [esc(inst)] : []).concat(tail).join('、') + '）' : '')
+      : cite + (inst ? ', ' + esc(inst) : '') + (tail.length ? ' (' + tail.join(', ') + ')' : '');
+  }
+  function attributionHtml(sources, lang) {
+    var parts = sourceKeys(sources).map(function (k) { return sourceHtml((sources || {})[k], lang); }).filter(Boolean);
+    if (!parts.length) return '';
+    if (parts.length === 1) return st('attrOne', lang).replace('{s}', parts[0]);
+    return st('attrMany', lang).replace('{first}', parts[0]).replace('{rest}', parts.slice(1).join(st('attrThen', lang)));
+  }
+  // The 和名 sources' DOIs for the Data section (TASK-019): one item per source that has
+  // one, in the style of the download list.
+  function sourceDoiHtml(sources, lang) {
+    return sourceKeys(sources).map(function (k) {
+      var s = (sources || {})[k], doi = sourceDoi(s), c = sourceCitation(s, lang);
+      return doi && c ? '<li>' + citeHtml(c) + ' — <a href="https://doi.org/' + esc(doi) + '" target="_blank" rel="noopener">doi.org/' + esc(doi) + '</a></li>' : '';
+    }).join('');
+  }
+  // A 和名 beside a Latin name: muted and smaller where a class is given (search options,
+  // family pills), the heading's own size in a panel title.
+  function jaHtml(ja, cls) {
+    return ja ? ' <span lang="ja"' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(ja) + '</span>' : '';
   }
   // The names bundle may be searched only when it parses, it is one publication with the
   // loaded summary (its snapshot is the one the summary was checked against, its rows line
@@ -712,8 +788,9 @@
     if (!hit) { hit = rows.map(function (r) { return nameFold(r[0]).split(' '); }); FOLDED.set(rows, hit); }
     return hit;
   }
-  // Folded extra fields per names.json row (the 和名, the family, each synonym's words),
-  // folded once per rows array — the same WeakMap pattern as nameWords.
+  // Folded extra fields per names.json row (the 和名, the family, each synonym's words; from
+  // v2 each alias and the row's COL genus slug), folded once per rows array — the same
+  // WeakMap pattern as nameWords.
   var EXFOLDED = new WeakMap();
   function extraWords(extra) {
     var hit = EXFOLDED.get(extra);
@@ -721,12 +798,29 @@
       hit = extra.map(function (r) {
         return { ja: r[0] ? foldName(r[0]) : '', jaRaw: r[0] || null,
           fam: r[2] ? nameFold(r[2]) : '', famRaw: r[2] || null,
-          syn: (r[3] || []).map(function (s) { return nameFold(s).split(' '); }), synRaw: r[3] || [] };
+          syn: (r[3] || []).map(function (s) { return nameFold(s).split(' '); }), synRaw: r[3] || [],
+          alias: (r[5] || []).map(foldName), aliasRaw: r[5] || [], slugRaw: r[1] };
       });
       EXFOLDED.set(extra, hit);
     }
     return hit;
   }
+  // Folded genus and family 和名 maps (TASK-019), once per v2 bundle: {key: {f, raw}}, f
+  // with a trailing 属 / 科 dropped so a query may be typed either way. Keyed by the object
+  // the load hands out, which is new every load: a fold never outlives its data.
+  var JAFOLDED = new WeakMap();
+  function jaWords(ja) {
+    var hit = JAFOLDED.get(ja);
+    if (!hit) {
+      var fold = function (m) { var o = {}; Object.keys(m || {}).forEach(function (k) { o[k] = { f: foldName(m[k]).replace(/[属科]$/, ''), raw: m[k] }; }); return o; };
+      hit = { genera: fold(ja.genera_ja), families: fold(ja.families_ja) };
+      JAFOLDED.set(ja, hit);
+    }
+    return hit;
+  }
+  // How a 和名 (or an alias, a genus or family 和名) meets a Japanese query: 0 exact, 1
+  // prefix, 2 substring, 4 no match — never fuzzy, so 4 never undercuts a Latin one-edit 3.
+  function jaRank(f, q) { return f === q ? 0 : f.indexOf(q) === 0 ? 1 : f.indexOf(q) >= 0 ? 2 : 4; }
   // Display name → summary row index, built once per rows array (the names are unique:
   // one summary row per display name) — the genus panel's union looks its listed rows'
   // names up here, COL aliases included (TASK-017b review: the rows it lists, not a
@@ -741,24 +835,30 @@
     }
     return hit;
   }
-  // Pure search over summary rows → { species: [{row, rank, syn?, ja?}], genera:
-  // [{genus, rank}], families: [{family, rank, n}] }, each capped at `limit` (8).
+  // Pure search over summary rows → { species: [{row, rank, syn?, alias?, ja?}], genera:
+  // [{genus, rank, ja?}], families: [{family, rank, n, ja?}] }, each capped at `limit` (8).
   // A one-word query meets any word of a name (genus or epithet); two or more words
   // meet word for word, so "lactarius hats" means genus prefix AND epithet prefix,
   // and three words take an infraspecific name by prefix. With the names.json rows
   // riding the summary (extra, TASK-015) the same match runs over the 和名 (foldName,
   // exact/prefix/substring — never fuzzy), each synonym and the family; the best rank
-  // wins, and a hit only a synonym reached carries that synonym for its 旧名 label.
+  // wins, and a hit only a synonym reached carries that synonym for its 旧名 label. A v2
+  // bundle (TASK-019) adds its ja_aliases, ranked like the 和名 and labelled 別名 (never
+  // both labels: the better path names the hit), and `ja` its genus and family 和名 maps,
+  // which rank the genus and family groups and the family's species the same way — a
+  // trailing 属 / 科 dropped on both sides, so テングタケ and テングタケ属 both find Amanita.
   // Rank exact > prefix > substring > one edit, then area_count desc, then name. Genus
   // groups come from the first word, most species first; family groups from the names
   // rows, largest first.
-  function searchNames(rows, query, limit, extra) {
+  function searchNames(rows, query, limit, extra, ja) {
     var out = { species: [], genera: [], families: [] };
     var qw = nameFold(query).split(' ');
     var jq = foldName(query);
+    var jqc = jq.replace(/[属科]$/, ''); // the query as a genus or family 和名 meets it
     var cap = limit == null ? 8 : limit;
     if (!qw[0] || !rows) return out;
     var ex = extra && extra.length === rows.length ? extraWords(extra) : null; // row i belongs to row i: nothing else aligns
+    var jf = ja && jqc ? jaWords(ja) : null;
     var all = nameWords(rows), byName = {}, byFamily = {};
     var one = qw.length === 1;
     // The rank of a word list (a name, or a synonym) against the query words.
@@ -773,33 +873,44 @@
     rows.forEach(function (row, i) {
       var w = all[i];
       var rank = wordsRank(w);
-      var syn = null;
+      var syn = null, alias = null;
       var e = ex ? ex[i] : null;
       if (e) {
         if (e.ja && jq) { // the 和名: one folded token, ranked like a place name
-          var jr = e.ja === jq ? 0 : e.ja.indexOf(jq) === 0 ? 1 : e.ja.indexOf(jq) >= 0 ? 2 : 4;
+          var jr = jaRank(e.ja, jq);
           if (jr < rank) rank = jr;
+        }
+        for (var a = 0; a < e.alias.length; a++) { // a 和名 alias reaches its species too (TASK-019)
+          var ar = jaRank(e.alias[a], jq);
+          if (ar < rank) { rank = ar; alias = e.aliasRaw[a]; }
         }
         for (var s = 0; s < e.syn.length; s++) { // an old combination reaches its species too
           var sr = wordsRank(e.syn[s]);
-          if (sr < rank) { rank = sr; syn = e.synRaw[s]; }
+          if (sr < rank) { rank = sr; syn = e.synRaw[s]; alias = null; }
         }
         if (e.fam && one) { // a family answers a one-word query only (PR #76 review): a binomial keeps its word-for-word meaning
           var fr = queryRank(e.fam, qw[0]);
+          var fj = jf ? jf.families[e.famRaw] : null;
+          if (fj) fr = Math.min(fr, jaRank(fj.f, jqc)); // the family 和名 ranks it like its Latin name
           if (fr < rank) rank = fr;
           var fb = byFamily[e.fam];
-          if (fb === undefined) byFamily[e.fam] = { family: e.famRaw, key: e.fam, rank: fr, n: 0 };
+          if (fb === undefined) byFamily[e.fam] = { family: e.famRaw, key: e.fam, rank: fr, n: 0, ja: fj ? fj.raw : null };
           byFamily[e.fam].n += 1;
         }
       }
       if (rank < 4) {
         var hit = { row: row, rank: rank, key: w.join(' ') };
         if (syn) hit.syn = syn;
+        if (alias) hit.alias = alias;
         if (e && e.jaRaw) hit.ja = e.jaRaw;
         out.species.push(hit);
       }
       var g = byName[w[0]];
-      if (g === undefined) byName[w[0]] = { genus: row[0].split(/\s+/)[0], key: w[0], rank: queryRank(w[0], qw[0]), n: 0 };
+      if (g === undefined) { // a genus's 和名 (TASK-019): by the first row's COL slug, then its display token
+        var gj = jf ? (jf.genera[e && e.slugRaw] || jf.genera[w[0]]) : null;
+        byName[w[0]] = { genus: row[0].split(/\s+/)[0], key: w[0], rank: queryRank(w[0], qw[0]), n: 0, ja: gj ? gj.raw : null };
+        if (gj) byName[w[0]].rank = Math.min(byName[w[0]].rank, jaRank(gj.f, jqc));
+      }
       byName[w[0]].n += 1;
     });
     var byRank = function (a, b) { return a.rank - b.rank; };
@@ -808,18 +919,19 @@
     out.species = out.species.slice(0, cap).map(function (h) {
       var o = { row: h.row, rank: h.rank };
       if (h.syn) o.syn = h.syn;
+      if (h.alias) o.alias = h.alias;
       if (h.ja) o.ja = h.ja;
       return o;
     });
     out.genera = Object.keys(byName).map(function (k) { return byName[k]; })
       .filter(function (g) { return g.rank < 4; })
       .sort(function (a, b) { return byRank(a, b) || b.n - a.n || byFold(a, b); })
-      .map(function (g) { return { genus: g.genus, rank: g.rank }; })
+      .map(function (g) { var o = { genus: g.genus, rank: g.rank }; if (g.ja) o.ja = g.ja; return o; })
       .slice(0, cap);
     out.families = Object.keys(byFamily).map(function (k) { return byFamily[k]; })
       .filter(function (f) { return f.rank < 4; })
       .sort(function (a, b) { return byRank(a, b) || b.n - a.n || byFold(a, b); })
-      .map(function (f) { return { family: f.family, rank: f.rank, n: f.n }; })
+      .map(function (f) { var o = { family: f.family, rank: f.rank, n: f.n }; if (f.ja) o.ja = f.ja; return o; })
       .slice(0, cap);
     return out;
   }
@@ -943,10 +1055,11 @@
     return out;
   }
   // One query, four sources: {areas: index rows|null, places: geography|null,
-  // names: {rows, extra?}|null} → [{group: 'areas'|'places'|'species'|'genera'|'families',
+  // names: {rows, extra?, ja?}|null} → [{group: 'areas'|'places'|'species'|'genera'|'families',
   // items, more}], in that order (the 科 group after 属 and 種, TASK-015), each capped at
   // `limit` (8) with the overflow counted in `more`.
-  // Items: {area} | {place, rank} | {row, rank, syn?, ja?} | {genus, rank} | {family, rank, n}.
+  // Items: {area} | {place, rank} | {row, rank, syn?, alias?, ja?} | {genus, rank, ja?} |
+  // {family, rank, n, ja?}.
   function searchAll(query, src, limit) {
     var cap = limit == null ? 8 : limit;
     src = src || {};
@@ -958,7 +1071,7 @@
     if (areas.length) groups.push(cut('areas', areas));
     var places = searchPlaces(src.places, query, Infinity);
     if (places.length) groups.push(cut('places', places));
-    var names = src.names ? searchNames(src.names.rows, query, Infinity, src.names.extra) : null;
+    var names = src.names ? searchNames(src.names.rows, query, Infinity, src.names.extra, src.names.ja) : null;
     if (names) {
       // A one-word query that is a genus name wants the genus: its panel goes first, above
       // the eight species that would otherwise fill the popup. Every other query keeps the
@@ -1156,6 +1269,7 @@
     foldQuery: foldQuery, searchPlaces: searchPlaces, readMapReference: readMapReference,
     readSpeciesSummary: readSpeciesSummary, summaryTrusted: summaryTrusted, searchNames: searchNames, genusFileSlug: genusFileSlug,
     readSpeciesNames: readSpeciesNames, nameIndexTrusted: nameIndexTrusted, foldName: foldName, editWithin1: editWithin1,
+    attributionHtml: attributionHtml, sourceDoiHtml: sourceDoiHtml, jaHtml: jaHtml,
     readSpeciesSquares: readSpeciesSquares, squaresTrusted: squaresTrusted,
     invertSpeciesSquares: invertSpeciesSquares, panelSquares: panelSquares, squareSpeciesRows: squareSpeciesRows, nameRowIdx: nameRowIdx,
     familyGenera: familyGenera,
@@ -1242,6 +1356,7 @@
     sqGenus: ["Squares recording this genus' species (all time, all kinds)", 'この属の種が記録されたマス（全期間・すべての菌類）'],
     recJapan: ['Records in Japan', '全国の記録数'],
     formerly: ['(formerly {name})', '（旧名：{name}）'],
+    also: ['(also {name})', '（別名：{name}）'],
     genusSquares: ['Squares with many genus-only records', '属止まりの記録が多い区画'],
     geoLoading: ['Loading place names…', '地名データを読み込み中…'],
     geoAbsent: ['Place search is unavailable: the reference geography could not be loaded.', '参照地理データを読み込めないため、地名検索は利用できません。'],
@@ -1369,7 +1484,8 @@
      it is the file the species index names (sha256), one publication with the loaded
      summary (snapshot, row count: row i belongs to row i). Any miss leaves search at its
      TASK-014 behaviour: Latin names, no promise broken. */
-  var nameIndex = { status: 'idle', rows: null, jaBy: null, at: 0, pending: null }; // idle | loading | ready | absent
+  var nameIndex = { status: 'idle', rows: null, jaBy: null, at: 0, pending: null,
+    ja: null, sources: null, genusJaBy: null }; // v2 (TASK-019): the genus/family 和名 maps for search, the attribution's sources, the panels' genus 和名 by display token
   /* ---- one species-file load (TASK-017b review): names.json and squares.json share it —
      fetch → bytes → sha256 → parse → trust → apply, one catch to absent, one pending
      promise cleared when settled. The reader, its trust check and the apply stay per
@@ -1402,11 +1518,39 @@
         nameIndex.rows = nm.rows;
         nameIndex.jaBy = {};                   // the rendered rows look their 和名 up by raw name
         nm.rows.forEach(function (r, i) { if (r[0]) nameIndex.jaBy[names.rows[i][0]] = r[0]; });
+        // v2 (TASK-019): the maps search reads (a fresh object per load, so the fold cache
+        // never outlives its data), the sources the attribution renders from, and the genus
+        // 和名 by display token for the panels — genera_ja is keyed by COL slug, the row's r[1]
+        nameIndex.ja = nm.sources ? { genera_ja: nm.genera_ja, families_ja: nm.families_ja } : null;
+        nameIndex.sources = nm.sources || null;
+        nameIndex.genusJaBy = {};
+        if (nm.sources) nm.rows.forEach(function (r, i) {
+          var tok = speciesSlugFor(names.rows[i][0]);
+          if (tok && !(tok in nameIndex.genusJaBy)) nameIndex.genusJaBy[tok] = nm.genera_ja[r[1]] || nm.genera_ja[tok] || null;
+        });
         extraWords(nm.rows);                   // the fold cost lands with the load, not a keystroke
         backfillJa();
+        renderNameSources(nm);
       });
     });
     return nameIndex.pending;
+  }
+  // The 和名 of a genus or family in a panel (TASK-019): by display token through the map the
+  // load built, by the Latin family name as the rows carry it. v1, or nothing: null.
+  function genusJa(genus) {
+    return (nameIndex.status === 'ready' && nameIndex.genusJaBy[speciesSlugFor(genus)]) || null;
+  }
+  function familyJa(family) {
+    return (nameIndex.status === 'ready' && nameIndex.ja && nameIndex.ja.families_ja[family]) || null;
+  }
+  // The attribution follows the loaded bundle (TASK-019): v2's sources replace TASK-018's
+  // Wikipedia-only sentence and their DOIs join the Data section; v1, or none, keeps the sentence.
+  function renderNameSources(nm) {
+    var v1 = $('fd-ja-attr-v1'), v2 = $('fd-ja-attr-v2'), list = $('fd-names-sources');
+    var v2on = !!(nm && nm.sources);
+    if (v1) v1.hidden = v2on;
+    if (v2) { v2.hidden = !v2on; v2.innerHTML = v2on ? attributionHtml(nm.sources, lang) : ''; }
+    if (list) { var html = v2on ? sourceDoiHtml(nm.sources, lang) : ''; list.innerHTML = html; list.hidden = !html; }
   }
   // The same shape as ensureSummary: an idle bundle loads, a long-dead one retries, a load
   // in flight is awaited. The keystroke entry point is ensureNameSearch (both files).
@@ -1488,6 +1632,8 @@
             squares.byRow = squares.bySquare = null; // squares rows ride the summary's publication too (TASK-017)
             species.genera = {}; // genus files belong to a publication too
             if (state.name) state.name.rowIdx = null; // a stored row index never outlives its publication: re-resolve by key
+            nameIndex.ja = nameIndex.sources = nameIndex.genusJaBy = null; // and so does the attribution the v2 bundle fed (TASK-019)
+            renderNameSources(null);
           }
           return r.files;
         })
@@ -1565,6 +1711,14 @@
   }
   // The 和名 of a rendered scientific name, when the names bundle holds one (TASK-015).
   function jaOf(name) { return (nameIndex.jaBy && nameIndex.jaBy[name]) || null; }
+  // The names.json row behind a species panel (TASK-019): its 和名 and source ride the summary
+  // row, stored when search or a square opened it, resolved by key when an entry or a deep link
+  // did (the same resolution as nameSquares). Null until both files are in.
+  function speciesNameRow(n) {
+    if (nameIndex.status !== 'ready' || names.status !== 'ready') return null;
+    if (n.rowIdx == null) { var row = n.key ? speciesByKey(names.rows, n.key) : null; n.rowIdx = row ? names.rows.indexOf(row) : -1; }
+    return n.rowIdx >= 0 ? nameIndex.rows[n.rowIdx] : null;
+  }
   // Once the names bundle is in, rows rendered before it gain their 和名 — the same DOM
   // backfill the genus files' markers use, so an area opened before the first search
   // keystroke catches up without a re-render closing its open detail row.
@@ -1730,7 +1884,7 @@
     openNameShell(n);
     filterChanged();
     ensureSquares(); // its own squares load on first need (TASK-017)
-    ensureNameIndex().then(function () { if (state.name === n) { applyNameOutline(); drawViews(); } }); // the summary may still be loading: the squares join it when it lands
+    ensureNameIndex().then(function () { if (state.name === n) { applyNameOutline(); drawViews(); if (n.settled) renderNamePanel(); } }); // the summary may still be loading: the squares join it when it lands, and so does the 和名's source tag (TASK-019)
     announce(n.label);
     if (historyAction(source)) pushUrl('#species-' + key);
     if (n.settled) return nameOutlined();
@@ -1753,7 +1907,7 @@
     filterChanged();
     announce(genus);
     ensureSquares(); // the genus' union loads on first need (TASK-017)
-    ensureNameIndex().then(function () { if (state.name === n) { applyNameOutline(); drawViews(); } }); // the union needs the summary rows
+    ensureNameIndex().then(function () { if (state.name === n) { applyNameOutline(); drawViews(); if (n.settled) renderNamePanel(); } }); // the union needs the summary rows; the title its 和名 (TASK-019)
     if (historyAction(source) && root.location.hash) pushUrl(root.location.pathname);
     if (!researchReady()) (research.loading && research.pending ? research.pending : loadResearch(false))
       .then(function () { if (state.name === n) renderNamePanel(); });
@@ -1806,8 +1960,10 @@
     if (n.miss) { title.hidden = true; meta.textContent = ''; body.innerHTML = n.note ? '<p class="fd-empty">' + esc(n.note) + '</p>' : nameMissHtml(); return; }
     title.hidden = false;
     if (n.id === 'species') {
-      var e = n.entry;
-      title.innerHTML = '<i>' + esc(n.label) + '</i>' + (e && e.name_ja ? ' <span lang="ja">' + esc(e.name_ja) + '</span>' : '') +
+      var e = n.entry, nr = speciesNameRow(n); // the names row (TASK-019): the 和名 it carries, and where it came from
+      var source = nr && nr[0] ? nr[4] : null; // v2 only; the tag names the row's own 和名, never the entry's
+      title.innerHTML = '<i>' + esc(n.label) + '</i>' + jaHtml(source ? nr[0] : (e && e.name_ja) || null) +
+        (source ? ' <span class="fd-ja">' + esc(st('src_' + source, lang)) + '</span>' : '') +
         (e ? markersHtml(speciesMarkers(e), lang) : '');
       meta.textContent = '';
       body.innerHTML = !n.settled ? '<p class="fd-empty">' + esc(t('loadingArea')) + '</p>' :
@@ -1816,7 +1972,7 @@
       return;
     }
     if (n.id === 'family') {
-      title.textContent = n.label;
+      title.innerHTML = esc(n.label) + jaHtml(familyJa(n.label));
       meta.textContent = !n.settled ? t('loadingArea') : !n.genera ? '' :
         fmtInt(n.genera.length) + ' ' + t('genera') + ' · ' + fmtInt(n.genera.reduce(function (s, g) { return s + g.n; }, 0)) + ' ' + t('species');
       body.innerHTML = !n.settled ? '<p class="fd-empty">' + esc(t('loadingArea')) + '</p>' :
@@ -1832,7 +1988,7 @@
     // Rows follow the chips by the same rule as the area tables; the outline follows the rows.
     n.shown = filterSpecies((n.rows || []).map(function (x) { return { x: x, k: x.kind, m: x.fruiting_months }; }), state.kind, state.month)
       .map(function (v) { return v.x; });
-    title.textContent = n.label;
+    title.innerHTML = esc(n.label) + jaHtml(genusJa(n.label));
     meta.textContent = !n.settled ? t('loadingArea') : n.failed ? '' : fmtInt(n.rows.length) + ' ' + t('species') +
       (n.shown.length !== n.rows.length ? ' · ' + t('matching').replace('{n}', fmtInt(n.shown.length)) : '');
     body.innerHTML = !n.settled ? '<p class="fd-empty">' + esc(t('loadingArea')) + '</p>' :
@@ -1864,10 +2020,10 @@
       }).join('') + '</tbody></table></div>';
   }
   // A family's genera (TASK-015): the same pill buttons the genus panel's squares use,
-  // each carrying its species count and opening the genus panel.
+  // each carrying its species count and opening the genus panel; v2 adds each genus's 和名.
   function familyRowsHtml(n) {
     return '<h3 class="fd-area__h">' + esc(t('sgGenera')) + '</h3><div class="fd-scroll"><div class="fd-seg">' + n.genera.map(function (g) {
-      return '<button type="button" data-nm-genus="' + esc(g.genus) + '">' + esc(g.genus) +
+      return '<button type="button" data-nm-genus="' + esc(g.genus) + '">' + esc(g.genus) + jaHtml(genusJa(g.genus), 'fd-ja') +
         ' <span class="fd-search__alt">' + fmtInt(g.n) + ' ' + esc(t('species')) + '</span></button>';
     }).join('') + '</div></div>';
   }
@@ -3057,22 +3213,24 @@
                 finish(lang === 'ja' ? p.ja : p.en);
               });
           } else if (item.row) { // a species: its name, its 和名, ⚠/固有 markers, the old name a
-            // synonym query reached it by, and how many areas record it (TASK-015 adds the 和名 and 旧名)
+            // synonym query reached it by or the alias that did (TASK-019: 別名), and how many
+            // areas record it (TASK-015 adds the 和名 and 旧名)
             var sp = item.row;
-            addOption(li, '<i>' + esc(sp[0]) + '</i>' + (item.ja ? ' <span lang="ja" class="fd-ja">' + esc(item.ja) + '</span>' : '') +
+            addOption(li, '<i>' + esc(sp[0]) + '</i>' + jaHtml(item.ja, 'fd-ja') +
               markersHtml({ toxic: !!sp[5], endemic: !!sp[6] }, lang) +
               (item.syn ? ' <span class="fd-search__alt">' + esc(t('formerly').replace('{name}', item.syn)) + '</span>' : '') +
+              (item.alias ? ' <span class="fd-search__alt">' + esc(t('also').replace('{name}', item.alias)) + '</span>' : '') +
               ' <span class="fd-search__alt">' + esc(st('areas', lang).replace('{n}', fmtInt(sp[3]))) + '</span>',
               function () { showSpecies({ row: sp }, 'search'); finish(sp[0]); });
-          } else if (item.family) { // a family: how many species its rows count (TASK-015)
-            addOption(li, esc(item.family) + ' <span class="fd-search__alt">' + fmtInt(item.n) + ' ' + esc(t('species')) + '</span>',
+          } else if (item.family) { // a family: its 和名 (v2) and how many species its rows count (TASK-015)
+            addOption(li, esc(item.family) + jaHtml(item.ja, 'fd-ja') + ' <span class="fd-search__alt">' + fmtInt(item.n) + ' ' + esc(t('species')) + '</span>',
               function () { selectFamily(item.family, 'search'); finish(item.family); });
-          } else { // a genus: how many species its file holds (an aliased genus: the rows it lists)
+          } else { // a genus: its 和名 (v2) and how many species its file holds (an aliased genus: the rows it lists)
             var token = foldQuery(item.genus), slug = genusFileSlug(item.genus, species.index && species.index.aliases);
             var file = species.index && species.index.files[slug];
             var n = file ? file.species : 0; // not `count`: a var here is the outer result counter (PR #75 review)
             if (file && slug !== token) n = names.rows.filter(function (r) { return speciesSlugFor(r[0]) === token; }).length;
-            addOption(li, '<i>' + esc(item.genus) + '</i> <span class="fd-search__alt">' + fmtInt(n) + ' ' + esc(t('species')) + '</span>',
+            addOption(li, '<i>' + esc(item.genus) + '</i>' + jaHtml(item.ja, 'fd-ja') + ' <span class="fd-search__alt">' + fmtInt(n) + ' ' + esc(t('species')) + '</span>',
               function () { selectGenus(item.genus, 'search'); finish(item.genus); });
           }
           count++;
@@ -3095,13 +3253,13 @@
       // Both name files load on the first query, whatever its script (once; their
       // search.refresh re-runs the query when they land), and the query reads them from
       // memory after that. A Latin query searches the summary alone until names.json
-      // lands; anything else waits for both.
+      // lands; anything else waits for both. A v2 bundle brings its genus and family 和名.
       var latin = isLatinQuery(q);
       ensureNameSearch();
       var groups = searchAll(input.value, {
         areas: state.index ? state.index.areas : null,
         places: geo.status === 'ready' ? geo.places : null,
-        names: names.status === 'ready' || nameIndex.status === 'ready' ? { rows: names.rows, extra: nameIndex.status === 'ready' ? nameIndex.rows : null } : null
+        names: names.status === 'ready' || nameIndex.status === 'ready' ? { rows: names.rows, extra: nameIndex.status === 'ready' ? nameIndex.rows : null, ja: nameIndex.status === 'ready' ? nameIndex.ja : null } : null
       });
       renderGroups(groups);
       // While a name file loads — or when it could not be trusted — the groups above stand
