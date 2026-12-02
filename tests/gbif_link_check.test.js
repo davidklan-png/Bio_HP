@@ -53,7 +53,8 @@ describe('gbif link check: sampler', () => {
     const dashboard = read('../assets/data/shroomhunt/dashboard.json');
     const areas = [read('../assets/data/shroomhunt/areas/amami-oshima.json'), read('../assets/data/shroomhunt/areas/awaji.json')];
     const urls = sampleGbifUrls({ dashboard, areas });
-    assert.ok(urls.length >= 20 && urls.length <= 40, `sampled ${urls.length}`);
+    // a re-key that gives more rows a COL key dedupes legacy-key URLs into taxon ones: 20 on the 11-29 data, 19 after TASK-030
+    assert.ok(urls.length >= 15 && urls.length <= 40, `sampled ${urls.length}`);
     assert.ok(urls.every((u) => /^https:\/\/www\.gbif\.org\/(taxon|species)\//.test(u)));
   });
 });
