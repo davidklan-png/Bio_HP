@@ -4,7 +4,7 @@
   which the ShroomHunt repo regenerates and sends here as a pull request. Do not hand-edit the data.
 {%- endcomment -%}
 {%- assign ja = false -%}{%- if page.lang == 'ja' -%}{%- assign ja = true -%}{%- endif -%}
-<link rel="stylesheet" href="{{ '/assets/css/fungi-dashboard.css' | relative_url }}?v=2026-11-27-1">
+<link rel="stylesheet" href="{{ '/assets/css/fungi-dashboard.css' | relative_url }}?v=2026-12-02-1">
 <section class="fd" data-src="{{ '/assets/data/shroomhunt/dashboard.json' | relative_url }}">
   <header class="fd-head">
     <p class="fd-kicker">{% if ja %}日本の菌類フィールドアプリ{% else %}Japan fungi field app{% endif %}</p>
@@ -228,8 +228,9 @@
     {%- comment -%} Data and method (TASK-009, spec item 10): six collapsed subsections —
       what the data is, how it was made, what is protected, what to be careful about,
       where every marker and external link comes from, and how to cite. Only the snapshot
-      date (#fd-generated) and the missing-coordinate share (#fd-missing) are runtime;
-      the rest is static bilingual copy. {%- endcomment -%}
+      date (#fd-generated), the missing-coordinate share (#fd-missing) and — once a v2
+      names.json lands (TASK-019) — the 和名 attribution (#fd-ja-attr-v2) and its DOIs
+      (#fd-names-sources) are runtime; the rest is static bilingual copy. {%- endcomment -%}
     <footer class="fd-card fd-method">
       <h2>{% if ja %}データと方法{% else %}Data and method{% endif %}</h2>
       <details class="fd-method__sec" open>
@@ -242,6 +243,8 @@
           <li>{% if ja %}東アジアの記録{% else %}East Asia records{% endif %} — <a href="https://doi.org/10.15468/dl.akuuf8" target="_blank" rel="noopener">doi.org/10.15468/dl.akuuf8</a></li>
           <li>{% if ja %}Mushroom Observer（GBIF経由）{% else %}Mushroom Observer via GBIF{% endif %} — <a href="https://doi.org/10.15468/dl.pzk484" target="_blank" rel="noopener">doi.org/10.15468/dl.pzk484</a></li>
         </ul>
+        {%- comment -%} The 和名 sources' DOIs (TASK-019): filled from a v2 names.json's sources object when it loads (the names are CC BY, so they are credited wherever they show); empty and hidden until then. {%- endcomment -%}
+        <ul class="fd-method__list" id="fd-names-sources" hidden></ul>
         <p class="fd-note">{% if ja %}今回のスナップショットに含まれるダウンロード（記録数と取得日）{% else %}Downloads in the current snapshot, with record counts and download dates{% endif %}</p>
         <ul id="fd-sources"></ul>
         <p>{% if ja %}名前はGBIFの統合分類「Catalogue of Life eXtended Release（COL 26.5 XR）」に従います。旧GBIFバックボーンのキーは、Wikidata（P846）との対応のため保持しています。{% else %}Names follow GBIF's Catalogue of Life eXtended Release, COL 26.5 XR; legacy GBIF backbone keys are retained so records stay linkable to Wikidata (P846).{% endif %}</p>
@@ -268,7 +271,9 @@
         <ul class="fd-method__list">
           <li><b>⚠</b> — {% if ja %}厚生労働省<a href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/shokuhin/syokuchu/poison/index.html" target="_blank" rel="noopener">自然毒のリスクプロファイル</a>による毒に関する注意（リンクのみ）。{% else %}poison warning, from MHLW's <a href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/shokuhin/syokuchu/poison/index.html" target="_blank" rel="noopener">natural-toxin risk profiles</a> (link only).{% endif %}</li>
           <li><b lang="ja">固有</b> — {% if ja %}日本固有とされる種。Hosoya T., Uzuhashi S., Hosaka K., Kudo S. 2016「日本産固有菌類目録の作成に向けて」Trans. Mycol. Soc. Japan 57(2): 77–84（<a href="https://agriknowledge.affrc.go.jp/RN/2010910274.pdf" target="_blank" rel="noopener">PDF</a>）。2016年時点の知見で、当サイトの東アジア記録と並べて表示します。{% else %}endemic to Japan, per Hosoya T., Uzuhashi S., Hosaka K., Kudo S. 2016, <i>日本産固有菌類目録の作成に向けて</i>, Trans. Mycol. Soc. Japan 57(2): 77–84 (<a href="https://agriknowledge.affrc.go.jp/RN/2010910274.pdf" target="_blank" rel="noopener">PDF</a>). Reflects 2016 knowledge; shown next to our own East Asia records.{% endif %}</li>
-          <li>{% if ja %}写真と文章：Wikidata／Wikipedia（CC BY-SA）、Wikimedia Commons（画像ごとのライセンス）、<a href="https://www.jstage.jst.go.jp/browse/mycosci/-char/en" target="_blank" rel="noopener">Mycoscience（日本菌学会、J-STAGE）</a>、<a href="https://www.mushroomexpert.com/" target="_blank" rel="noopener">MushroomExpert</a>（全著作権保有・北米・リンクのみ）。和名は日本語版ウィキペディアの記事名から取得しています（現在は一部の種のみ）。{% else %}Photos and text: Wikidata / Wikipedia (CC BY-SA); Wikimedia Commons (per-image licences); Mycoscience, Mycological Society of Japan, via <a href="https://www.jstage.jst.go.jp/browse/mycosci/-char/en" target="_blank" rel="noopener">J-STAGE</a>; <a href="https://www.mushroomexpert.com/" target="_blank" rel="noopener">MushroomExpert</a> (all rights reserved, North America; link only). Japanese names come from Japanese Wikipedia article titles (some species only, for now).{% endif %}</li>
+          {%- comment -%} The 和名 sentence has two variants (TASK-019): v1 is TASK-018's line, shown
+            until a v2 names.json lands and renders v2 from its sources object; one shows at a time. {%- endcomment -%}
+          <li>{% if ja %}写真と文章：Wikidata／Wikipedia（CC BY-SA）、Wikimedia Commons（画像ごとのライセンス）、<a href="https://www.jstage.jst.go.jp/browse/mycosci/-char/en" target="_blank" rel="noopener">Mycoscience（日本菌学会、J-STAGE）</a>、<a href="https://www.mushroomexpert.com/" target="_blank" rel="noopener">MushroomExpert</a>（全著作権保有・北米・リンクのみ）。<span id="fd-ja-attr-v1">和名は日本語版ウィキペディアの記事名から取得しています（現在は一部の種のみ）。</span><span id="fd-ja-attr-v2" hidden></span>{% else %}Photos and text: Wikidata / Wikipedia (CC BY-SA); Wikimedia Commons (per-image licences); Mycoscience, Mycological Society of Japan, via <a href="https://www.jstage.jst.go.jp/browse/mycosci/-char/en" target="_blank" rel="noopener">J-STAGE</a>; <a href="https://www.mushroomexpert.com/" target="_blank" rel="noopener">MushroomExpert</a> (all rights reserved, North America; link only). <span id="fd-ja-attr-v1">Japanese names come from Japanese Wikipedia article titles (some species only, for now).</span> <span id="fd-ja-attr-v2" hidden></span>{% endif %}</li>
         </ul>
       </details>
       <details class="fd-method__sec">
