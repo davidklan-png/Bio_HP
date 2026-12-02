@@ -750,6 +750,8 @@ describe('Japanese names v2 (TASK-019): reader', () => {
       v2({ genera_ja: { amanita: 7 } }), v2({ families_ja: 'x' }), v2({ genera_ja: [1] }),
       v2({ species: [['アカハツ', 'a', 'Fam', [], 'nope', []]] }), v2({ species: [['アカハツ', 'a', 'Fam', [], null, 'x']] }), v2({ species: [['アカハツ', 'a', 'Fam', [], null, [7]]] }),
       v2({ species: [['アカハツ', 'a', 'Fam', [], 5, []]] }), v2({ species: [['アカハツ', 'a', 'Fam', []]] }), // a v1-shaped row in a v2 file
+      v2({ sources: { wikipedia: SOURCES.wikipedia }, species: [['アカハツ', 'a', 'Fam', [], 'katsumoto', []]] }),
+      v2({ sources: { wikipedia: SOURCES.wikipedia }, species: [['アカハツ', 'a', 'Fam', [], 'col', []]] }), // a row's source must be credited (PR #84 review)
       v2({ snapshot: 'nope' }), v2({ species: 'x' })])
       assert.strictEqual(fd.readSpeciesNames(bad).ok, false, JSON.stringify(bad));
   });

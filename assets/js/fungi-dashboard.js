@@ -611,6 +611,9 @@
     // sources is required, and must credit something; the maps may be absent (empty)
     if (!isObj(d.sources) || !Object.keys(d.sources).some(function (k) { return sourceCitation(d.sources[k], 'en'); }) ||
       (d.genera_ja != null && !strMap(d.genera_ja)) || (d.families_ja != null && !strMap(d.families_ja))) return { ok: false };
+    // every source a row names is credited: a panel's 出典 tag never outpaces the attribution
+    var cited = Object.keys(d.sources).filter(function (k) { return sourceCitation(d.sources[k], 'en'); });
+    if (d.species.some(function (r) { return r[4] != null && cited.indexOf(r[4]) < 0; })) return { ok: false };
     out.genera_ja = d.genera_ja || {};
     out.families_ja = d.families_ja || {};
     out.sources = d.sources;
