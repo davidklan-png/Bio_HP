@@ -202,11 +202,11 @@ describe('name search (TASK-015): names.json reader and trust', () => {
       { schema_version: 1, snapshot: SNAP, species: [['アカハツ', 'a', null, [7]]] }])
       assert.strictEqual(fd.readSpeciesNames(bad).ok, false, JSON.stringify(bad));
   });
-  it('the real published names.json: 12,022 rows, one snapshot with the summary', () => {
+  it('the real published names.json: one row per summary row, one snapshot with the summary', () => {
     const nm = fd.readSpeciesNames(realJson('names.json'));
     const sum = fd.readSpeciesSummary(realJson('summary.json'));
     assert.strictEqual(nm.ok, true);
-    assert.strictEqual(nm.rows.length, 12022);
+    assert.strictEqual(nm.rows.length, sum.rows.length);
     assert.strictEqual(nm.snapshot, sum.snapshot, 'names and summary are one bundle');
   });
 });
@@ -771,7 +771,8 @@ describe('Japanese names v2 (TASK-019): reader', () => {
   });
   it('the real published bundle is v1 and reads unchanged: no maps, no sources', () => {
     const nm = fd.readSpeciesNames(realJson('names.json'));
-    assert.deepStrictEqual([nm.ok, nm.version, nm.rows.length, nm.genera_ja, nm.families_ja, nm.sources], [true, 1, 12022, undefined, undefined, undefined]);
+    const n = fd.readSpeciesSummary(realJson('summary.json')).rows.length; // the count the publish gives; it moves with a re-key
+    assert.deepStrictEqual([nm.ok, nm.version, nm.rows.length, nm.genera_ja, nm.families_ja, nm.sources], [true, 1, n, undefined, undefined, undefined]);
   });
 });
 

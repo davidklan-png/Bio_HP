@@ -65,13 +65,13 @@ describe('species squares (TASK-017): readSpeciesSquares', () => {
       { schema_version: 1, snapshot: SNAP, species: [['56:80', [0]], ['55:81', [1]]] }]) // out of numeric order
       assert.strictEqual(fd.readSpeciesSquares(bad).ok, false, JSON.stringify(bad));
   });
-  it('the real file: 2,321 squares, every index below 12,022, the known pairs', () => {
+  it('the real file: 2,321 squares, every index a summary row, the known pairs', () => {
     const r = fd.readSpeciesSquares(realJson('squares.json'));
+    const sum = fd.readSpeciesSummary(realJson('summary.json'));
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.rows.length, 2321);
-    assert.ok(r.rows.every((row) => row[1].every((i) => Number.isInteger(i) && i >= 0 && i < 12022)),
+    assert.ok(r.rows.every((row) => row[1].every((i) => Number.isInteger(i) && i >= 0 && i < sum.rows.length)),
       'row i belongs to summary row i');
-    const sum = fd.readSpeciesSummary(realJson('summary.json'));
     assert.strictEqual(sum.ok, true);
     const byName = {};
     sum.rows.forEach((row, i) => { byName[row[0]] = i; });
