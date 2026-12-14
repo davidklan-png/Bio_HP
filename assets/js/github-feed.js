@@ -2,10 +2,10 @@
    Reads username from data-gh-user on container. Static cards live in HTML;
    if the API call succeeds, replaces them with live data. */
 (function () {
-  function timeAgo(iso) {
+  function timeAgo(iso, now = Date.now()) {
     const then = new Date(iso).getTime();
     if (!then) return '';
-    const diff = Date.now() - then;
+    const diff = now - then;
     const d = Math.floor(diff / 86400000);
     if (d < 1) return 'today';
     if (d < 2) return 'yesterday';
@@ -40,6 +40,10 @@
     if (status) status.dataset.state = 'live';
   }
 
+  if (typeof module === 'object' && module.exports) {
+    module.exports = { timeAgo, langClass };
+    return;
+  }
   document.addEventListener('DOMContentLoaded', function () {
     const grid = document.querySelector('[data-gh-grid]');
     const status = document.querySelector('[data-gh-status]');

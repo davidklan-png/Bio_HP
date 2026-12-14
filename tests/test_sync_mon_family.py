@@ -25,7 +25,11 @@ def test_render_cards_covers_every_entry():
     for e in family:
         assert f'data-i18n="fam.{e["slug"]}.desc"' in html
         assert f'data-i18n="fam.{e["slug"]}.tag"' in html
-        assert f'assets/images/{e["icon"]}' in html
+        for size in [130, 260]:
+            asset = f'assets/images/family/{Path(e["icon"]).stem}-{size}.webp'
+            assert asset in html and (ROOT / asset).is_file(), asset
+    assert html.count('loading="lazy"') == len(family)
+    assert sum(p.stat().st_size for p in (ROOT/'assets/images/family').glob('*.webp')) < 500_000
     # external links open in a new tab; internal ones do not
     ext = [e for e in family if e.get("external")]
     assert ext and all('target="_blank"' in mod.render_cards([e]) for e in ext)

@@ -1,0 +1,34 @@
+{%- if page.layout == 'home' %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Person",
+      "@id": "{{ '/' | absolute_url }}#david-klan",
+      "name": {{ site.data.site.owner_name | jsonify }},
+      "url": {{ lang_home | absolute_url | jsonify }},
+      "image": {{ '/assets/images/DK_Avatar.jpeg' | absolute_url | jsonify }},
+      "sameAs": [{{ site.data.site.contacts.github | jsonify }}, {{ site.data.site.contacts.linkedin | jsonify }}]
+    }
+    </script>
+{%- elsif project or en_url == '/kinokomon/' or page.collection == 'articles' %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      {% if page.collection == 'articles' %}
+      "@type": "Article",
+      "headline": {{ page.title | jsonify | replace: '<', '\u003c' }},
+      "datePublished": {{ page.date | date_to_xmlschema | jsonify }},
+      "isBasedOn": {{ page.original_url | jsonify }},
+      {% elsif en_url == '/kinokomon/' or page.project_id == 'jtes_specialized_rag' or page.project_id == 'networking_card' or page.project_id == 'receipt_classification_matching' %}
+      "@type": "SoftwareApplication",
+      {% else %}
+      "@type": "CreativeWork",
+      {% endif %}
+      "name": {{ page.title | jsonify | replace: '<', '\u003c' }},
+      "url": {{ page.url | absolute_url | jsonify }},
+      "description": {{ description | jsonify | replace: '<', '\u003c' }},
+      "inLanguage": {{ page_lang | jsonify }},
+      "author": {"@type": "Person", "name": {{ site.data.site.owner_name | jsonify }}, "@id": "{{ '/' | absolute_url }}#david-klan"}
+    }
+    </script>
+{%- endif %}

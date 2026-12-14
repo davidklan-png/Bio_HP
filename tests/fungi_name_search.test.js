@@ -7,6 +7,7 @@
  * Pure helpers of assets/js/fungi-dashboard.js; the browser wiring is asserted at source
  * level in tests/fungi_dashboard.test.js.
  */
+import { dashboardSource } from './dashboard_source.mjs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -429,11 +430,11 @@ describe('name search (TASK-014): outline id sets', () => {
 
 // ---- page wiring (source level: these paths only run in the browser)
 describe('name search (TASK-014): page wiring (source level)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const fm = readFileSync(new URL('../assets/js/fungi-field-map.js', import.meta.url), 'utf8');
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  const fn = (name) => { const m = new RegExp('\\n( +)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
+  const fn = (name) => { const m = new RegExp('\\n( *)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
 
   it('a summary is trusted only by its sha256 and its snapshot against the species index', () => {
     const SNAP2 = 'b'.repeat(64);
@@ -602,7 +603,7 @@ describe('name search (TASK-014): page wiring (source level)', () => {
   });
   it('every new string the script adds is paired EN/JA', () => {
     for (const k of ['noResultsNames', 'namesLoading', 'namesUnavailable', 'nameFailed', 'geoDead', 'chipSpecies', 'chipGenus', 'genusSquares']) {
-      const m = new RegExp("\\n    " + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
+      const m = new RegExp("\\n +" + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
       assert.ok(m, k + ' must be a paired [EN, JA] string');
     }
     assert.ok(src.includes("sgGenera: ['Genera', '属']") && src.includes("sgSpecies: ['Species', '種']"));
@@ -612,7 +613,7 @@ describe('name search (TASK-014): page wiring (source level)', () => {
 // ---- TASK-016: a named species' recorded areas are filled and everything else fades, so the
 // named areas are the signal (the thin white boxes of TASK-014 were easy to miss).
 describe('name areas highlight (TASK-016)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const fm = readFileSync(new URL('../assets/js/fungi-field-map.js', import.meta.url), 'utf8');
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
@@ -654,10 +655,10 @@ describe('name areas highlight (TASK-016)', () => {
 // ---- TASK-015 page wiring (source level): the names bundle load, the combobox's new
 // groups and labels, the family panel, and the 和名 in the rendered rows.
 describe('name search (TASK-015): page wiring (source level)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  const fn = (name) => { const m = new RegExp('\\n( +)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
+  const fn = (name) => { const m = new RegExp('\\n( *)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
 
   it('loads names.json beside the summary on the first query, and trusts it by sha, snapshot and row count', () => {
     assert.ok(/nameIndex\.pending = loadSpeciesBundle\(nameIndex, 'species\/names\.json',/.test(src),
@@ -697,7 +698,7 @@ describe('name search (TASK-015): page wiring (source level)', () => {
     assert.ok(!src.includes('準備中') && !src.includes('Japanese-name search is coming'), 'the coming-soon sentences are gone');
     assert.ok(src.includes("noResultsNames: ['No matches. Search by scientific name (genus or species).', '該当なし。学名（属名・種名）で検索できます。']"), 'the miss names what to search by');
     for (const k of ['sgFamilies', 'formerly', 'chipFamily', 'genera']) {
-      const m = new RegExp("\\n    " + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
+      const m = new RegExp("\\n +" + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
       assert.ok(m, k + ' must be a paired [EN, JA] string');
     }
     assert.ok(src.includes("formerly: ['(formerly {name})', '（旧名：{name}）']"));
@@ -846,7 +847,7 @@ describe('Japanese names v2 (TASK-019): search', () => {
 });
 
 describe('Japanese names v2 (TASK-019): attribution from data', () => {
-  const src = () => readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = () => dashboardSource;
   const SOURCES = {
     katsumoto: { citation_ja: '細矢剛（2026）『勝本（2010）に基づく菌類和名リスト』', citation_en: 'Hosoya T (2026), *List of local names of fungi based on Katsumoto (2010)*',
       institution_ja: '国立科学博物館・日本菌学会データベース委員会', institution_en: 'National Museum of Nature and Science / Mycological Society of Japan',
@@ -900,7 +901,7 @@ describe('Japanese names v2 (TASK-019): attribution from data', () => {
     assert.deepStrictEqual(['katsumoto', 'col', 'wikipedia'].map((k) => [fd.st('src_' + k, 'ja'), fd.st('src_' + k, 'en')]),
       [['出典：勝本（2010）', 'Source: Katsumoto 2010'], ['出典：COL', 'Source: COL'], ['出典：Wikipedia', 'Source: Wikipedia']]);
     for (const k of ['src_katsumoto', 'src_col', 'src_wikipedia', 'attrOne', 'attrMany', 'attrThen']) {
-      const m = new RegExp("\\n    " + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src());
+      const m = new RegExp("\\n +" + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src());
       assert.ok(m, k + ' must be a paired [EN, JA] string');
     }
     assert.ok(src().includes("also: ['(also {name})', '（別名：{name}）']"));
@@ -916,9 +917,9 @@ describe('Japanese names v2 (TASK-019): attribution from data', () => {
 // ---- TASK-019 page wiring (source level): the attribution toggles by version, the Data
 // section gains the DOIs, the combobox and panels show the new 和名, the species panel tags its source.
 describe('Japanese names v2 (TASK-019): page wiring (source level)', () => {
-  const src = () => readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = () => dashboardSource;
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
-  const fn = (name) => { const m = new RegExp('\\n( +)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src()); assert.ok(m, name + ' found'); return m[2]; };
+  const fn = (name) => { const m = new RegExp('\\n( *)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src()); assert.ok(m, name + ' found'); return m[2]; };
 
   it('the attribution and the Data DOIs render from the loaded bundle and toggle by version; v1 keeps TASK-018\'s line', () => {
     assert.ok(/renderNameSources\(nm\);/.test(fn('loadNameIndex')), 'a ready bundle renders them');

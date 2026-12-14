@@ -332,3 +332,13 @@ footer {
     font-size: 1.1rem;
   }
 }
+
+.chat-privacy {
+  margin: 0 0 .6rem;
+  font-size: .8rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.chat-input { min-width: 0; }
+.chat-clear-btn { flex-shrink: 0; }
+.chat-header { gap: .75rem; }

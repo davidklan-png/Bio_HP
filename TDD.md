@@ -6,8 +6,8 @@ This repository follows **Red -> Green -> Refactor** for code changes.
 
 TDD is required for changes in:
 
-- `worker/src/**/*.ts`
-- `site/assets/js/**/*.js` and `assets/js/**/*.js`
+- `worker/chat-api/*.js`
+- `assets/js/**/*.js`
 - `agentic-workflows/src/**/*.py`
 
 Content-only updates (`.md`, `.yml`, images) are exempt.
@@ -24,7 +24,7 @@ Content-only updates (`.md`, `.yml`, images) are exempt.
 - Local git hooks under `.githooks/` run `scripts/tdd_guard.py`.
 - CI workflow `.github/workflows/tdd-quality-gates.yml` blocks merges when:
   - TDD guard fails
-  - Worker typecheck/tests fail
+  - Worker syntax check/tests fail
   - Site JS tests fail (when tests exist)
   - Jekyll build fails
 - In GitHub settings, mark these CI checks as **required** branch protections for `main`.
@@ -45,11 +45,10 @@ python3 scripts/tdd_guard.py --against origin/main
 python3 scripts/tdd_guard.py --staged
 
 # worker tests
-cd worker && npm run check && npm test
+(cd worker/chat-api && npm run check && npm test)
 
 # jekyll build
 bundle exec jekyll build
-bundle exec jekyll build --source site --destination site/_site
 
 # site JS tests
 ./scripts/run-site-js-tests.sh

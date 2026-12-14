@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 import {
   MODELS,
   SYSTEM_PROMPT,
-  _resetRateMap,
+  takeQuota,
   buildAnthropicPayload,
   buildCacheControl,
   cacheStatusHeader,
   default as worker,
   isOriginAllowed,
-  isRateLimited,
   parseAllowedOrigins,
   parseSSEChunk,
   resolveModel,
@@ -181,18 +180,14 @@ test('validateRequest accepts well-formed payload', () => {
   assert.equal(validateRequest({ messages: [{ role: 'user', content: 'hi' }] }, 50).ok, true);
 });
 
-test('isRateLimited blocks after maxPerHour', () => {
-  _resetRateMap();
-  const ip = '1.2.3.4';
-  for (let i = 0; i < 3; i++) assert.equal(isRateLimited(ip, 3), false);
-  assert.equal(isRateLimited(ip, 3), true);
-});
-
-test('isRateLimited treats different IPs independently', () => {
-  _resetRateMap();
-  assert.equal(isRateLimited('a', 1), false);
-  assert.equal(isRateLimited('a', 1), true);
-  assert.equal(isRateLimited('b', 1), false);
+test('quota survives reuse, isolates counters and resets at the next window', () => {
+  class KV extends Map { put(key, value) { this.set(key, value); } }
+  const a = new KV(), b = new KV();
+  assert.equal(takeQuota(a, 2, 100, 123), true);
+  assert.equal(takeQuota(a, 2, 100, 124), true);
+  assert.equal(takeQuota(a, 2, 100, 199), false);
+  assert.equal(takeQuota(b, 2, 100, 199), true);
+  assert.equal(takeQuota(a, 2, 100, 200), true);
 });
 
 test('resolveModel defaults to sonnet when MODEL is unset', () => {
@@ -219,13 +214,13 @@ test('parseSSEChunk extracts text_delta text from Anthropic streaming event', ()
     delta: { type: 'text_delta', text: 'Hello' },
   });
   const result = parseSSEChunk(`data: ${event}\n`);
-  assert.deepEqual(result, ['Hello']);
+  assert.deepEqual(result, {text: 'Hello'});
 });
 
 test('parseSSEChunk skips non-text_delta events', () => {
   const event = JSON.stringify({ type: 'message_start', message: {} });
   const result = parseSSEChunk(`data: ${event}\n`);
-  assert.deepEqual(result, []);
+  assert.equal(result, null);
 });
 
 test('parseSSEChunk handles empty string delta without crashing', () => {
@@ -235,7 +230,7 @@ test('parseSSEChunk handles empty string delta without crashing', () => {
     delta: { type: 'text_delta', text: '' },
   });
   const result = parseSSEChunk(`data: ${event}\n`);
-  assert.deepEqual(result, ['']);
+  assert.deepEqual(result, {text: ''});
 });
 
 test('parseAllowedOrigins handles comma-separated origins', () => {
@@ -344,6 +339,7 @@ test('fetch sends cached Anthropic payload upstream', async () => {
       {
         ALLOWED_ORIGIN: 'https://kinokoholic.com',
         ANTHROPIC_API_KEY: 'test-key',
+        CHAT_QUOTA: allow,
         PROMPT_CACHE_TTL: '1h',
       },
     );
@@ -352,5 +348,34 @@ test('fetch sends cached Anthropic payload upstream', async () => {
     assert.equal(upstreamPayload.messages[0].content, 'hi');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+const request = () => new Request('https://example.org/api/chat', {
+  method:'POST', headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({messages:[{role:'user',content:'hi'}]}),
+});
+const allow = {getByName: () => ({take: async () => true})};
+test('shared hourly and daily quotas gate model calls', async () => {
+  for (const denied of ['ip:', 'daily']) {
+    const CHAT_QUOTA = {getByName: name => ({take: async () => !name.startsWith(denied)})};
+    const response = await worker.fetch(request(), {CHAT_QUOTA});
+    assert.equal(response.status,429);
+  }
+});
+test('malformed messages return a validation error', () => {
+  assert.equal(validateRequest({messages:[null]},50).status,400);
+});
+test('stream completion requires text and message_stop and forwards upstream failures', async t => {
+  const delta = 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n';
+  const stop = 'data: {"type":"message_stop"}';
+  const error = 'data: {"type":"error"}\n\n';
+  for (const [stream,ok] of [[delta+stop,true],[delta,false],[stop,false],[delta+error,false],[error,false]]) {
+    t.mock.method(globalThis,'fetch',async () => new Response(stream));
+    const res = await worker.fetch(request(),{ANTHROPIC_API_KEY:'mock',CHAT_QUOTA:allow});
+    const frames = (await res.text()).trim().split('\n\n').map(s => JSON.parse(s.slice(6)));
+    assert.equal(!!frames.at(-1).done,ok);
+    assert.equal(!!frames.at(-1).error,!ok);
+    t.mock.restoreAll();
   }
 });

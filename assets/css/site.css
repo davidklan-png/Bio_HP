@@ -769,6 +769,7 @@ code, .mono, .label {
 .mon-card__art img {
   width: 56%;
   max-width: 130px;
+  height: auto;
   object-fit: contain;
   position: relative;
   filter: drop-shadow(0 8px 18px rgba(0,0,0,0.4));
@@ -1157,8 +1158,10 @@ code, .mono, .label {
 .footer__links a:hover { color: var(--brand); }
 
 /* Scroll fade-in (site.js adds .is-in when an element enters the viewport). */
-[data-fade] { opacity: 0; transform: translateY(10px); transition: opacity .55s ease, transform .55s ease; }
-[data-fade].is-in { opacity: 1; transform: none; }
+[data-fade] { transition: opacity .55s ease, transform .55s ease; }
+@media (prefers-reduced-motion: no-preference) {
+  .fade-pending:not(:focus-within) { opacity: 0; transform: translateY(10px); }
+}
 @media (prefers-reduced-motion: reduce) { [data-fade] { opacity: 1; transform: none; transition: none; } }
 
 /* ============ Writing (homepage block, /articles/ index, article pages) ============ */
@@ -1221,6 +1224,7 @@ code, .mono, .label {
 .post__cover + .post__body { margin-top: 1.6rem; }
 .post__cover img { width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--line); }
 .post__body {
+  overflow-wrap: anywhere;
   margin-top: 2.2rem;
   font-size: 1.06rem;
   line-height: 1.75;

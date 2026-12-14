@@ -65,9 +65,10 @@ def render_cards(family: list[dict]) -> str:
             else ""
         )
         slug = e["slug"]
+        art = "/assets/images/family/" + Path(e["icon"]).stem
         cards.append(
             f'      <a class="mon-card" href="{e["href"]}"{target} data-fade>\n'
-            f'        <div class="mon-card__art"><img src="/assets/images/{e["icon"]}" alt="{html_escape(e["name"])}"></div>\n'
+            f'        <div class="mon-card__art"><img src="{art}-130.webp" srcset="{art}-260.webp 2x" width="130" height="130" loading="lazy" alt="{html_escape(e["name"])}"></div>\n'
             f'        <div class="mon-card__body">\n'
             f'          <div class="mon-card__name">{html_escape(e["name"])}{ja}</div>\n'
             f'          <p class="mon-card__desc" data-i18n="fam.{slug}.desc">{html_escape(e["desc_en"])}</p>\n'
@@ -105,9 +106,21 @@ def apply_i18n(text: str, family: list[dict]) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true", help="fail if regions are stale")
+    ap.add_argument("--images", action="store_true", help="rebuild WebP variants with cwebp")
     args = ap.parse_args()
+    if args.check and args.images:
+        ap.error("--check cannot write images")
 
     family = load_family()
+    if args.images:
+        images = ROOT / "assets/images"
+        (images / "family").mkdir(exist_ok=True)
+        for entry in family:
+            source = images / entry["icon"]
+            for size in (130, 260):
+                dest = images / "family" / f"{source.stem}-{size}.webp"
+                subprocess.run(["cwebp", "-quiet", "-resize", str(size), "0", "-q", "85",
+                                str(source), "-o", str(dest)], check=True)
     targets = [
         (INDEX, apply_index(INDEX.read_text(encoding="utf-8"), family)),
         (I18N, apply_i18n(I18N.read_text(encoding="utf-8"), family)),
