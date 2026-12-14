@@ -132,6 +132,30 @@ class Site(unittest.TestCase):
         expect(page.locator(".chat-starter-btn")).to_have_count(9)
         self.assertFalse(self.errors)
 
+    def test_chat_contrast(self):
+        page = self.open("/chat/")
+        self.sent = []
+        self.stream = 'data: {"text":"Hello"}\n\ndata: {"done":true}\n\n'
+        page.locator(".chat-starter-btn").first.click()
+        expect(page.locator(".chat-msg--assistant")).to_have_text("Hello")
+        for theme in ("dark", "light"):
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            for selector in (".chat-msg--user .chat-bubble", ".chat-send-btn"):
+                ratio = page.locator(selector).evaluate("""el => {
+                    function luminance(rgb) {
+                        return rgb.match(/[0-9]+/g).map(Number).reduce((sum, c, i) => {
+                            c /= 255;
+                            const linear = c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+                            return sum + linear * [.2126, .7152, .0722][i];
+                        }, 0);
+                    }
+                    const style = getComputedStyle(el);
+                    const fg = luminance(style.color), bg = luminance(style.backgroundColor);
+                    return (Math.max(fg,bg) + .05) / (Math.min(fg,bg) + .05);
+                }""")
+                self.assertGreaterEqual(ratio, 4.5, (theme, selector))
+            page.locator("[data-theme-toggle]").click()
+
     def test_agent_and_avatar(self):
         page = self.open("/about/")
         expect(page.locator(".about-section__avatar-img")).to_have_attribute("alt", "David Klan")

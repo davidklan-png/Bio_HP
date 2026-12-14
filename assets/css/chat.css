@@ -135,8 +135,8 @@ footer {
 }
 
 .chat-msg--user .chat-bubble {
-  background: var(--brand, #0f5f80);
-  color: #ffffff;
+  background: var(--brand-deep);
+  color: var(--bg);
   border-bottom-right-radius: 6px;
 }
 
@@ -266,17 +266,17 @@ footer {
   height: 48px;
   border: none;
   border-radius: 50%;
-  background: var(--brand, #0f5f80);
-  color: #fff;
+  background: var(--brand-deep);
+  color: var(--bg);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 .chat-send-btn:hover {
-  background: var(--brand-strong, #0b4a65);
+  box-shadow: 0 0 0 3px var(--brand-line);
 }
 .chat-send-btn:disabled {
   opacity: 0.5;
