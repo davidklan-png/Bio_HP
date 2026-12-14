@@ -13,16 +13,23 @@
   const MAX_INPUT_CHARS = 4000;
   const STREAM_TIMEOUT_MS = 60000;
 
+  if (typeof module === 'object' && module.exports) {
+    module.exports = { sanitizeMessages, requestBody, readReply };
+    return;
+  }
+
+  const ja = document.documentElement.lang === 'ja';
+  const t = (en, jp) => ja ? jp : en;
+
   // ── State ───────────────────────────────────────────────────────────
   let messages = []; // { role: 'user'|'assistant', content: string }
   let isStreaming = false;
-  let lastFailedUserText = '';
 
   // ── DOM refs ────────────────────────────────────────────────────────
   const container = document.getElementById('chat-app');
   if (!container) return;
 
-  let messagesEl, inputEl, sendBtn, clearBtn, emptyEl;
+  let messagesEl, inputEl, sendBtn, clearBtn;
 
   // ── Init ────────────────────────────────────────────────────────────
   function init() {
@@ -39,18 +46,22 @@
     container.innerHTML = `
       <div class="chat-wrapper">
         <div class="chat-header">
-          <h1>Ask about David's work</h1>
-          <button class="chat-clear-btn" aria-label="Clear chat history">Start over</button>
+          <h1>${t("Ask about David's work", 'Davidの仕事について質問する')}</h1>
+          <button class="chat-clear-btn" aria-label="${t('Clear chat history', '会話履歴を消去')}">${t('Start over', '最初から')}</button>
         </div>
-        <div class="chat-messages" role="log" aria-live="polite" aria-label="Chat messages"></div>
+        <div class="chat-messages" role="log" aria-live="polite" aria-label="${t('Chat messages', '会話履歴')}"></div>
         <div class="chat-input-area">
+          <p class="chat-privacy">${t(
+            'This browser saves your chat history. Sending a message shares recent conversation with Anthropic. Use Start over to clear local history.',
+            '会話履歴はこのブラウザに保存されます。送信時に最近の会話がAnthropicに送られます。「最初から」でブラウザの履歴を消去できます。'
+          )}</p>
           <div class="chat-input-row">
             <textarea class="chat-input"
               rows="1"
               maxlength="${MAX_INPUT_CHARS}"
-              placeholder="Ask me anything about David's work — projects, tradeoffs, scope, what he'd do differently."
-              aria-label="Type your message"></textarea>
-            <button class="chat-send-btn" aria-label="Send message">
+              placeholder="${t("Ask about David's work, projects or experience.", 'Davidの仕事やプロジェクト、経験について質問してください。')}"
+              aria-label="${t('Type your message', 'メッセージを入力')}"></textarea>
+            <button class="chat-send-btn" aria-label="${t('Send message', '送信')}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"></line>
                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
@@ -77,7 +88,23 @@
   }
 
   // ── Starter questions ────────────────────────────────────────────────
-  const STARTER_GROUPS = [
+  const STARTER_GROUPS = ja ? [
+    { label: '採用担当者の方', questions: [
+      'Davidは現在どのような仕事を希望していますか？',
+      '課題の発見から本番運用まで担当した代表的なプロジェクトは何ですか？',
+      'プロジェクト管理の経験をAI開発にどう生かしていますか？',
+    ] },
+    { label: '協業をお考えの方', questions: [
+      'どのような仕事を依頼できますか？',
+      'RAGやAIエージェントを使うプロジェクトをどう進めますか？',
+      'AIを使った試作品の開発にはどのくらいの期間が必要ですか？',
+    ] },
+    { label: 'スタートアップ創業者の方', questions: [
+      '「-MON」シリーズの各プロダクトと目標を教えてください。',
+      'JTESを最初から作り直すなら何を変えますか？',
+      '公開するか、改善を続けるかをどう判断しますか？',
+    ] },
+  ] : [
     {
       label: 'Recruiter',
       questions: [
@@ -107,7 +134,7 @@
   function renderStarterQuestions() {
     const wrap = document.createElement('div');
     wrap.className = 'chat-starters';
-    wrap.innerHTML = `<p class="chat-starters__intro">Ask me anything about David's work, or pick a question below.</p>`;
+    wrap.innerHTML = `<p class="chat-starters__intro">${t("Ask about David's work, or pick a question below.", '質問を入力するか、以下から選んでください。')}</p>`;
 
     STARTER_GROUPS.forEach(group => {
       const section = document.createElement('div');
@@ -177,7 +204,8 @@
   function showError(text) {
     const err = document.createElement('div');
     err.className = 'chat-error';
-    err.innerHTML = `${escapeHtml(text)} <button class="chat-error-retry" aria-label="Retry">Retry</button>`;
+    err.setAttribute('role', 'alert');
+    err.innerHTML = `${escapeHtml(text)} <button class="chat-error-retry">${t('Retry', '再試行')}</button>`;
     err.querySelector('.chat-error-retry').addEventListener('click', retryLastMessage);
     messagesEl.appendChild(err);
     scrollToBottom();
@@ -193,162 +221,104 @@
   async function handleSend() {
     const text = inputEl.value.trim();
     if (!text || isStreaming) return;
-    if (inputEl.value.length > MAX_INPUT_CHARS) {
-      showError(`Message is too long. Keep it under ${MAX_INPUT_CHARS} characters.`);
-      return;
-    }
-
-    // Add user message
-    messages.push({ role: 'user', content: text });
-    messages = sanitizeMessages(messages);
-    lastFailedUserText = text;
+    messages = sanitizeMessages([...messages, { role: 'user', content: text }]);
     inputEl.value = '';
     autoResize();
     appendMessage('user', text);
     save();
+    await respond();
+  }
 
-    // Show typing
-    isStreaming = true;
-    sendBtn.disabled = true;
+  function retryLastMessage() {
+    if (!isStreaming && messages.at(-1)?.role === 'user') respond();
+  }
+
+  async function respond() {
+    isStreaming = sendBtn.disabled = clearBtn.disabled = true;
+    messagesEl.querySelector('.chat-error')?.remove();
     showTypingIndicator();
-
-    // Remove any previous error
-    const prevErr = messagesEl.querySelector('.chat-error');
-    if (prevErr) prevErr.remove();
-
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+    let bubble;
+    let error = t('The answer was interrupted. Please try again.', '回答を受信できませんでした。もう一度お試しください。');
     try {
-      await streamResponse();
-      lastFailedUserText = '';
-    } catch (err) {
-      removeTypingIndicator();
-      showError(err.message || 'Something went wrong. Please try again.');
+      const response = await fetch(API_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: requestBody(messages),
+        signal: controller.signal,
+      });
+      if (response.status === 429) {
+        error = t('Chat limit reached. Please try later.', '利用上限に達しました。時間をおいてお試しください。');
+      }
+      if (!response.ok || !response.body) throw new Error('Chat unavailable');
+      let answer = '';
+      await readReply(response.body, token => {
+        if (!bubble) {
+          removeTypingIndicator();
+          bubble = appendMessage('assistant', '');
+        }
+        answer += token;
+        bubble.innerHTML = renderMarkdown(answer);
+        scrollToBottom();
+      });
+      messages.push({ role: 'assistant', content: answer });
+      save();
+    } catch {
+      bubble?.parentElement.remove();
+      showError(controller.signal.aborted
+        ? t('The request timed out.', '応答がタイムアウトしました。') : error);
     } finally {
-      isStreaming = false;
-      sendBtn.disabled = false;
+      clearTimeout(timeout);
+      removeTypingIndicator();
+      isStreaming = sendBtn.disabled = clearBtn.disabled = false;
       inputEl.focus();
     }
   }
 
-  async function retryLastMessage() {
-    if (isStreaming) return;
-
-    if (messages.length > 0 && messages[messages.length - 1].role === 'assistant') {
-      messages.pop();
-      save();
+  // Bound the actual UTF-8 payload, including JSON escapes. Drop oldest turns
+  // without deleting the visitor's saved transcript or the current question.
+  function requestBody(history) {
+    const recent = sanitizeMessages(history);
+    const encoder = new TextEncoder();
+    let body = JSON.stringify({ messages: recent });
+    while (recent.length > 1 &&
+           (recent[0].role !== 'user' || encoder.encode(body).length > 65536)) {
+      recent.shift();
+      body = JSON.stringify({ messages: recent });
     }
-
-    const err = messagesEl.querySelector('.chat-error');
-    if (err) err.remove();
-
-    if (messages.length === 0 && lastFailedUserText) {
-      messages.push({ role: 'user', content: lastFailedUserText });
-      save();
-    }
-
-    renderAll();
-    if (messages.length > 0 && messages[messages.length - 1].role === 'user') {
-      isStreaming = true;
-      sendBtn.disabled = true;
-      showTypingIndicator();
-      try {
-        await streamResponse();
-        lastFailedUserText = '';
-      } catch (retryErr) {
-        removeTypingIndicator();
-        showError(retryErr.message || 'Something went wrong. Please try again.');
-      } finally {
-        isStreaming = false;
-        sendBtn.disabled = false;
-        inputEl.focus();
-      }
-    }
+    return body;
   }
 
-  // ── Streaming ───────────────────────────────────────────────────────
-  async function streamResponse() {
-    const body = JSON.stringify({
-      messages: messages.slice(-50), // limit history
-    });
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
-
-    const response = await fetch(API_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-      body,
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      clearTimeout(timeout);
-      let errMsg = `Request failed (${response.status})`;
-      try {
-        const errData = await response.json();
-        errMsg = errData.error || errMsg;
-      } catch { /* use default */ }
-      throw new Error(errMsg);
-    }
-    if (!response.body) {
-      clearTimeout(timeout);
-      throw new Error('The response stream was empty.');
-    }
-
-    removeTypingIndicator();
-    const bubble = appendMessage('assistant', '');
-    let fullText = '';
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
+  async function readReply(stream, onText) {
+    const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '';
-
+    let hasText = false;
     try {
       while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
+        const { value, done } = await reader.read();
+        const lines = (buffer + (value || '')).split('\n');
+        buffer = done ? '' : lines.pop();
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data: ')) continue;
-          const data = trimmed.slice(6);
-          if (!data || data === '[DONE]') continue;
-
-          try {
-            const parsed = JSON.parse(data);
-            if (parsed.text) {
-              fullText += parsed.text;
-              bubble.innerHTML = renderMarkdown(fullText);
-              scrollToBottom();
-            }
-          } catch { /* skip */ }
+          if (!line.startsWith('data:')) continue;
+          const event = JSON.parse(line.slice(5));
+          if (event.error) throw new Error('Upstream error');
+          if (event.done && hasText) return;
+          if (event.text) {
+            if (event.text.trim()) hasText = true;
+            onText(event.text);
+          }
         }
+        if (done) throw new Error('Incomplete answer');
       }
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        throw new Error('The request timed out. Please try again.');
-      }
-      // If we have partial text, keep it
-      if (fullText) {
-        messages.push({ role: 'assistant', content: fullText });
-        save();
-      }
-      throw err;
     } finally {
-      clearTimeout(timeout);
+      reader.cancel().catch(() => {});
     }
-
-    // Save complete assistant message
-    messages.push({ role: 'assistant', content: fullText });
-    save();
-    return bubble;
   }
 
   // ── Input handling ──────────────────────────────────────────────────
   function handleKeydown(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -364,7 +334,7 @@
   function handleClear() {
     if (isStreaming) return;
     messages = [];
-    localStorage.removeItem(STORAGE_KEY);
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage disabled */ }
     renderAll();
     inputEl.focus();
   }

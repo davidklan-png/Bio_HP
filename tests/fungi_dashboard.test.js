@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Unit tests for assets/js/fungi-dashboard.js (the /kinokomon/ Japan fungi dashboard).
- * The module exports its pure helpers via module.exports when loaded outside a browser.
+ * The browser controller re-exports its helpers for Node tests.
  */
+import { dashboardSource } from './dashboard_source.mjs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -437,7 +438,7 @@ describe('fungi-dashboard: locate me', () => {
     assert.deepStrictEqual(run({}), ['unsupported']);
   });
   it('performs zero location-derived I/O (no fetch, storage, URL or analytics in the locate block)', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     const start = src.indexOf('/* ---- locate (device-side');
     const end = src.indexOf('/* ---- end locate');
     assert.ok(start > 0 && end > start, 'locate block markers must exist');
@@ -477,7 +478,7 @@ describe('detail join decision survives the warm cache (P1)', () => {
 
 describe('map listeners are wired once per page (P2)', () => {
   it('setupMap guards listener wiring and the resize observer calls the current draw', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.ok(/if \(!setupMap\.wired\)/.test(src), 'listeners must attach behind a one-time guard');
     assert.ok(/ResizeObserver\(function \(\) \{ if \(map\.draw\) map\.draw\(\); \}\)/.test(src),
       'observer must call the current draw, never a stale closure');
@@ -486,7 +487,7 @@ describe('map listeners are wired once per page (P2)', () => {
 
 // Geography in the default view (PR #46 review: coast + labels, not search-only).
 describe('reference geography renders in the default SVG view', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   it('loads japan-outline.json at boot, not only on first search', () => {
     assert.ok(/loadBoot\(false\);\s*\n\s*ensureGeo\(\)/.test(src), 'boot must kick off the geography fetch');
   });
@@ -582,7 +583,7 @@ describe('boundaryRings dissolves cell unions (PR #47 review)', () => {
 // UI/UX pass: breadcrumb context, joined search, on-map legend, themed street chrome.
 describe('UI restructure (comprehensive visual pass)', () => {
   const fs = require('node:fs');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   it('selected area surfaces as breadcrumb + context line, cleared on deselect', () => {
@@ -612,7 +613,7 @@ describe('UI restructure (comprehensive visual pass)', () => {
 // Street-as-default + availability-gated research (product review follow-up).
 describe('street map is the default view (no toggle)', () => {
   it('auto-enters once the mesh renders and retries re-enter after tile failure', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.ok(/if \(!street\.auto\) \{ street\.auto = true; enterStreet\(\); \}/.test(src), 'render() enters street automatically');
     assert.ok(/if \(street\.failed\) \{ enterStreet\(\); return; \}/.test(src), 'retry re-enters the street map');
     assert.ok(!src.includes('fd-street'), 'no street toggle remains');
@@ -627,7 +628,7 @@ describe('street map is the default view (no toggle)', () => {
 // the payload, and the masking caption shows whatever it did.
 describe('research payload loads lazily; no research button remains (TASK-013/014)', () => {
   it('nothing probes mesh-research.json at boot and nothing gates a button', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
     assert.ok(!/loadResearch\(/.test(src.slice(src.indexOf('function start() {'))), 'no probe at boot');
     assert.ok(!inc.includes('id="fd-research"'), 'the Research filters button is gone');
@@ -655,7 +656,7 @@ describe('street map zoom gestures', () => {
 describe('product round: app identity and layout', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   it('app name is Shroom Hunter and the old title is gone', () => {
     assert.ok(inc.includes('Shroom Hunter') && inc.includes('シュルームハンター'));
     assert.ok(!inc.includes('What fungi are recorded in Japan'));
@@ -714,7 +715,7 @@ describe('readResearch accepts the names element', () => {
 
 // TASK-005: masking notice on name search; Where column hidden until habitat ships.
 describe('masking notice and hidden Where column (TASK-005)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   it('name search carries a bilingual caption under the box, whatever the research payload did; a miss never repeats it (TASK-014)', () => {
     assert.ok(/masking: \['/.test(src), 'bilingual T.masking entry exists');
     assert.ok(/geo\.status === 'loading' \? t\('geoLoading'\) : t\('masking'\)/.test(src), 'the caption no longer waits for mesh-research.json');
@@ -793,7 +794,7 @@ describe('TASK-007: history actions', () => {
       assert.strictEqual(fd.historyAction(s), 'push', 'source ' + s);
   });
   it('selectArea routes every history write through historyAction, clearArea pushes', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.ok(/var act = historyAction\(source\)/.test(src), 'one decision point');
     assert.ok(src.includes("pushUrl('#area-' + row.id, act + 'State')"), 'act picks push vs replace');
     assert.ok(/function clearArea\(keepHash\) \{[\s\S]*?pushUrl\(root\.location\.pathname\)/.test(src), 'the crumb clear pushes the bare path');
@@ -804,7 +805,7 @@ describe('TASK-007: history actions', () => {
     // Found in the browser: a species panel closed by the 日本全体 crumb, or replaced by an
     // area chosen on the map, did not come back on Back. clearArea() and selectArea() pushed
     // on their own, so lastRoute never moved and the router took that Back for a duplicate.
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.strictEqual((src.match(/root\.history\b/g) || []).length, 1, 'one history write in the whole script');
     assert.ok(/function pushUrl\(url, how\) \{[\s\S]*?root\.history\[how \|\| 'pushState'\]\(null, '', url\); lastRoute = root\.location\.href;/.test(src), 'it writes, then remembers the href');
   });
@@ -862,7 +863,7 @@ describe('[hidden] stays hidden (TASK-006)', () => {
 
 // TASK-007: key-based GBIF links — COL key, legacy key, then an encoded name search.
 describe('key-based GBIF links (TASK-007)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   it('prefers taxon/<colKey>, then species/<legacyKey>, then an encoded name search', () => {
     assert.strictEqual(fd.gbifTaxonUrl(5264934, 7571796, 'Amanita muscaria'), 'https://www.gbif.org/taxon/5264934');
     assert.strictEqual(fd.gbifTaxonUrl(null, 7571796, 'Amanita muscaria'), 'https://www.gbif.org/species/7571796');
@@ -896,7 +897,7 @@ describe('key-based GBIF links (TASK-007)', () => {
 // TASK-008: one combobox replaces the area dropdown, the Place/Name toggle and the input.
 describe('TASK-008: unified search markup', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   it('ships one labelled combobox input wired to a listbox; no select, no toggle remains', () => {
     for (const gone of ['<select', 'fd-area-pick', 'fd-search-place', 'fd-search-genus'])
@@ -1077,7 +1078,7 @@ describe('TASK-009: method helpers', () => {
     assert.strictEqual(fd.missingCoordsPct(data), expected);
   });
   it('renderSources fills the snapshot and missing spans through the helpers', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.ok(src.includes('methodSnapshot(d)'), 'snapshot through the helper');
     assert.ok(src.includes('missingCoordsPct(d)'), 'missing share through the helper');
   });
@@ -1303,7 +1304,7 @@ describe('TASK-010: #species- deep links', () => {
       assert.strictEqual(fd.parseSpeciesHash(bad), null, bad);
   });
   it('routes species hashes to the deep-link attempt inside the hash router', () => {
-    const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+    const src = dashboardSource;
     assert.ok(/routeFromLocation[\s\S]*?parseSpeciesHash\(h\)[\s\S]*?trySpeciesHash\(\)/.test(src),
       'routeFromLocation parses species hashes and attempts the deep link');
     assert.ok(src.includes('scrollIntoView({ block: \'center\' })'), 'an opened deep link scrolls into view');
@@ -1316,7 +1317,7 @@ describe('TASK-010: #species- deep links', () => {
 });
 
 describe('TASK-010: interaction and network wiring (source-level)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   it('one detail row open at a time; a second click on the same toggle closes it', () => {
     assert.ok(/function toggleSpecies\(btn\) \{[\s\S]*?if \(openDetail && openDetail\.btn === btn\) return closeSpeciesDetail\(\);[\s\S]*?closeSpeciesDetail\(\);/.test(src),
@@ -1383,7 +1384,7 @@ describe('TASK-011: mapSpeciesRank (loaded-area accumulator)', () => {
       const by = Object.fromEntries(fd.mapSpeciesRank(keyed, 0, '').map((r) => [r.n, r]));
       assert.strictEqual(by.A.c, 'K1');          // same COL key on both areas: kept
       assert.strictEqual(by.B.lk, undefined);    // homonym keys disagree: link by name
-      assert.ok(readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8')
+      assert.ok(dashboardSource
         .includes('gbifTaxonUrl(s.c, s.lk, s.n)'), 'the disclosure uses the keys');
     });
   it('ranks by areas desc, then records desc, then name', () => {
@@ -1404,7 +1405,7 @@ describe('TASK-011: mapSpeciesRank (loaded-area accumulator)', () => {
 
 describe('TASK-011: disclosure, caption and gating (source level)', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   it('ships the collapsed disclosure under the map with a live N, in both languages', () => {
     assert.ok(inc.includes('<details class="fd-mapspecies"'));
@@ -1512,7 +1513,7 @@ describe('pre-contact review: pure helpers', () => {
 });
 
 describe('pre-contact review: rendering seams (source level)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   it('counts unresolved records in 件, not 種', () => {
     assert.ok(src.includes("unresolved: ['records not identified to species', '件は種まで未同定']"));
   });
@@ -1544,7 +1545,7 @@ describe('pre-contact review: rendering seams (source level)', () => {
 // covered in tests/fungi_research.test.js; this block pins markup, CSS and wiring.
 describe('TASK-013: honest filters (source level)', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   const block = (sel) => css.slice(css.indexOf(sel)).slice(0, css.slice(css.indexOf(sel)).indexOf('}'));
 
@@ -1717,7 +1718,7 @@ describe('TASK-013: honest filters (source level)', () => {
     const keys = ['showing', 'allMonths', 'allFungi', 'records', 'estimate', 'resetAll', 'remove', 'allTimeScope', 'matching', 'noEstimate',
       'researchSlice', 'researchLoading', 'researchUnavailable'];
     for (const k of keys) {
-      const m = new RegExp("\\n    " + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
+      const m = new RegExp("\\n +" + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
       assert.ok(m, k + ' must be a paired [EN, JA] string');
       assert.ok(m[0].includes("', '"), k + ' carries both languages');
     }
@@ -1779,7 +1780,7 @@ describe('TASK-012: Protection subsection names fungi and lichens (decision M1)'
 describe('TASK-018: attribution, All-Japan label, mobile KPIs, species-on-map source', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
 
   it('credits Japanese Wikipedia for the 和名 in both languages, and names no Katumoto standard', () => {
     // Every 和名 today is a Japanese Wikipedia article title (ShroomHunt name_ja_from);
@@ -1852,5 +1853,16 @@ describe('TASK-018: attribution, All-Japan label, mobile KPIs, species-on-map so
     assert.ok(src.includes("mapspNational: ['All public species nationwide, ranked by number of areas with records.', '全国の公開種を、記録のある地域数の順に表示しています。']"));
     assert.ok(/note\.textContent = national \? t\('mapspNational'\) : unfiltered \? \(failed \? t\('namesUnavailable'\) : t\('namesLoading'\)\) : \(loaded\.length \? t\('mapspNote'\) : t\('mapspEmpty'\)\);/.test(src),
       'unfiltered says the national footnote; filtered keeps the session one');
+  });
+});
+
+describe('dashboard modules', () => {
+  it('uses the same geometry, validation, search and routing in the browser and Node', async () => {
+    for (const [name, helper] of Object.entries({
+      map: 'meshCell', data: 'readDashboard', search: 'searchNames', routing: 'parseSpeciesHash'
+    })) {
+      const mod = await import(`../assets/js/fungi/${name}.js`);
+      assert.equal(fd[helper], mod[helper]);
+    }
   });
 });

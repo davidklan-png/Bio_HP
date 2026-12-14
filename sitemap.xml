@@ -1,0 +1,13 @@
+---
+layout: null
+permalink: /sitemap.xml
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  {% for p in site.pages %}{% if p.layout and p.title %}
+  <url><loc>{{ p.url | absolute_url | xml_escape }}</loc></url>
+  {% endif %}{% endfor %}
+  {% if site.articles_canonical == 'self' %}{% for post in site.articles %}
+  <url><loc>{{ post.url | absolute_url | xml_escape }}</loc></url>
+  {% endfor %}{% endif %}
+</urlset>

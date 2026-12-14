@@ -40,3 +40,9 @@ exclude:
   - prompts/
   # Build input for ja/index.html (scripts/build_ja_home.py); not used at runtime
   - i18n/
+  # Internal planning notes and retired status dashboards
+  - kinokomon/ARCHITECTURE.md
+  - kinokomon/DASHBOARD-FRAMEWORK.md
+  - kinokomon/dashboard/
+  - kinokomon/japan-bot-dashboard.md
+  - kinokomon/japan-exploration/

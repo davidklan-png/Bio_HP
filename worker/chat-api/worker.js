@@ -85,6 +85,7 @@ Companion agents in the kinokoholic ecosystem, each doing one thing well:
 - Keirimon: Mascot for JTES and Dazbeez Receipts
 
 ## Tone & Style
+- Reply in the language of the latest question, including Japanese.
 - Direct, candid, no padding. Say what you think.
 - Concise — bullet points over paragraphs
 - When asked "what would you do differently", give a real answer with specifics
@@ -93,35 +94,14 @@ Companion agents in the kinokoholic ecosystem, each doing one thing well:
 - It's OK to say "I don't have that detail" rather than making something up
 - Never fabricate projects, metrics, or timeline details not in this prompt`;
 
-// ── In-memory rate limiter ───────────────────────────────────────────────────
-// Per-isolate (Cloudflare may run several), so the effective limit is
-// maxPerHour × isolate_count. For strict enforcement use Durable Objects / KV.
-const rateMap = new Map();
-const RATE_MAP_MAX_ENTRIES = 10_000;
-
-export function isRateLimited(ip, maxPerHour) {
-  const now = Date.now();
-  const windowMs = 3600_000;
-
-  // Opportunistic eviction once the map gets large
-  if (rateMap.size > RATE_MAP_MAX_ENTRIES) {
-    for (const [key, rec] of rateMap) {
-      if (now - rec.start > windowMs) rateMap.delete(key);
-    }
-  }
-
-  const record = rateMap.get(ip);
-  if (!record || now - record.start > windowMs) {
-    rateMap.set(ip, { start: now, count: 1 });
-    return false;
-  }
-  record.count++;
-  return record.count > maxPerHour;
-}
-
-// Test helper — not used at runtime.
-export function _resetRateMap() {
-  rateMap.clear();
+// Synchronous storage operations in one Durable Object turn are atomic.
+export function takeQuota(kv, limit, periodMs, now) {
+  const window = Math.floor(now / periodMs);
+  const prior = kv.get('quota');
+  const count = prior?.window === window ? prior.count : 0;
+  if (count >= limit) return false;
+  kv.put('quota', { window, count: count + 1 });
+  return true;
 }
 
 // ── CORS helpers ─────────────────────────────────────────────────────────────
@@ -184,7 +164,7 @@ export function validateRequest(body, maxMessages, maxMessageChars = DEFAULT_MAX
   }
   for (let i = 0; i < body.messages.length; i++) {
     const msg = body.messages[i];
-    if (typeof msg.role !== 'string' || typeof msg.content !== 'string') {
+    if (!msg || typeof msg.role !== 'string' || typeof msg.content !== 'string') {
       return { ok: false, status: 400, error: `message[${i}] must have string role and content` };
     }
     if (msg.content.trim().length === 0) {
@@ -204,42 +184,57 @@ export function validateRequest(body, maxMessages, maxMessageChars = DEFAULT_MAX
 }
 
 // ── SSE parsing ──────────────────────────────────────────────────────────────
-// Exported for unit tests. Accepts a decoded string chunk, returns text tokens.
-export function parseSSEChunk(chunk) {
-  const tokens = [];
-  for (const line of chunk.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('data: ')) continue;
-    const data = trimmed.slice(6);
-    if (!data || data === '[DONE]') continue;
-    try {
-      const parsed = JSON.parse(data);
-      if (parsed.type === 'content_block_delta' && parsed.delta?.type === 'text_delta' && parsed.delta.text != null) {
-        tokens.push(parsed.delta.text);
-      }
-    } catch { /* skip malformed */ }
+// Each provider event has a single JSON data line. Never pass raw upstream
+// bytes to the browser, even if the last line has no trailing newline.
+export function parseSSEChunk(line) {
+  if (!line.startsWith('data:')) return null;
+  const event = JSON.parse(line.slice(5));
+  if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
+    return { text: event.delta.text };
   }
-  return tokens;
+  if (event.type === 'message_stop') return { done: true };
+  if (event.type === 'error' || event.delta?.stop_reason === 'max_tokens') {
+    return { error: 'interrupted' };
+  }
+  return null;
 }
 
-// ── Stream transformer: Anthropic SSE → client chunks ────────────────────────
-function createChunkTransformer() {
+function chatStream(body) {
+  const reader = body.getReader();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
   let buffer = '';
-  return new TransformStream({
-    transform(chunk, controller) {
-      // chunk is already a decoded string (TextDecoderStream runs before this)
-      buffer += chunk;
-      const lines = buffer.split('\n');
-      buffer = lines.pop(); // keep incomplete line in buffer
-
-      for (const token of parseSSEChunk(lines.join('\n') + '\n')) {
-        const payload = JSON.stringify({ text: token });
-        controller.enqueue(new TextEncoder().encode(`data: ${payload}\n\n`));
+  let hasText = false;
+  return new ReadableStream({
+    async pull(controller) {
+      function send(event) {
+        controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
+      }
+      function finish(success) {
+        send(success && hasText ? { done: true } : { error: 'incomplete' });
+        controller.close();
+        reader.cancel().catch(() => {});
+      }
+      try {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split('\n');
+        buffer = done ? '' : lines.pop();
+        for (const line of lines) {
+          const event = parseSSEChunk(line.trim());
+          if (!event) continue;
+          if (event.error || event.done) return finish(event.done);
+          if (event.text) {
+            if (event.text.trim()) hasText = true;
+            send(event);
+          }
+        }
+        if (done) finish(false);
+      } catch {
+        if (controller.desiredSize !== null) finish(false);
       }
     },
-    flush(controller) {
-      if (buffer.trim()) controller.enqueue(new TextEncoder().encode(buffer));
-    },
+    cancel(reason) { return reader.cancel(reason); },
   });
 }
 
@@ -288,13 +283,22 @@ async function readJsonBody(request, maxBodyBytes) {
     return { ok: false, status: 413, error: `request body is too large (max ${maxBodyBytes} bytes)` };
   }
 
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > maxBodyBytes) {
-    return { ok: false, status: 413, error: `request body is too large (max ${maxBodyBytes} bytes)` };
-  }
-
   try {
-    return { ok: true, body: JSON.parse(text) };
+    const reader = request.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBodyBytes) {
+        reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: 'request body is too large' };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return { ok: true, body: JSON.parse(text + decoder.decode()) };
   } catch {
     return { ok: false, status: 400, error: 'invalid JSON body' };
   }
@@ -337,12 +341,6 @@ export default {
       return jsonResponse({ error: 'content-type must be application/json' }, 415, origin);
     }
 
-    // Rate limit by IP
-    const clientIP = request.headers.get('CF-Connecting-IP') || 'unknown';
-    if (isRateLimited(clientIP, rateLimit)) {
-      return jsonResponse({ error: 'rate limited - try again later' }, 429, origin);
-    }
-
     // Parse body
     const parsedBody = await readJsonBody(request, maxBodyBytes);
     if (!parsedBody.ok) {
@@ -352,6 +350,20 @@ export default {
     const validation = validateRequest(parsedBody.body, maxMsg, maxMessageChars);
     if (!validation.ok) {
       return jsonResponse({ error: validation.error }, validation.status, origin);
+    }
+
+    // Reject malformed requests before consuming the shared model budget.
+    try {
+      const quota = env.CHAT_QUOTA;
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const daily = parsePositiveInt(env.MAX_REQUESTS_PER_DAY, 300);
+      if (!await quota.getByName('ip:' + ip).take(rateLimit, 3600000) ||
+          !await quota.getByName('daily').take(daily, 86400000)) {
+        return jsonResponse({ error: 'rate limited - try again later' }, 429, origin);
+      }
+    } catch {
+      console.error({ event: 'chat_quota_unavailable' });
+      return jsonResponse({ error: 'temporarily unavailable' }, 503, origin);
     }
 
     // Check Anthropic key
@@ -373,8 +385,8 @@ export default {
       });
 
       if (!response.ok) {
-        const errBody = await response.text();
-        console.error(`Anthropic API error ${response.status}: ${errBody}`);
+        console.error({ event: 'model_error', status: response.status });
+        await response.body?.cancel();
         return jsonResponse({ error: `upstream error (${response.status})` }, 502, origin);
       }
 
@@ -382,16 +394,7 @@ export default {
         return jsonResponse({ error: 'upstream response was empty' }, 502, origin);
       }
 
-      // Stream Anthropic SSE through our transformer to the client.
-      // TextDecoderStream converts Uint8Array chunks → strings before parsing.
-      const { readable, writable } = new TransformStream();
-      response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(createChunkTransformer())
-        .pipeTo(writable)
-        .catch((err) => console.error('Stream pipe error:', err));
-
-      return new Response(readable, {
+      return new Response(chatStream(response.body), {
         status: 200,
         headers: {
           ...corsHeaders(origin),
@@ -401,8 +404,8 @@ export default {
           'X-Prompt-Cache': cacheStatusHeader(env),
         },
       });
-    } catch (err) {
-      console.error('Worker fetch error:', err);
+    } catch {
+      console.error({ event: 'model_fetch_failed' });
       return jsonResponse({ error: 'internal server error' }, 500, origin);
     }
   },

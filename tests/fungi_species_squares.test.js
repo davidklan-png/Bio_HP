@@ -7,6 +7,7 @@
  * real-file cases read assets/data/shroomhunt/species/ the way fungi_name_search.test.js
  * reads the real summary — they run everywhere, CI included.
  */
+import { dashboardSource } from './dashboard_source.mjs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -199,11 +200,11 @@ describe('species squares (TASK-017): a square\'s species', () => {
 });
 
 describe('species squares (TASK-017): browser wiring (source level)', () => {
-  const src = readFileSync(new URL('../assets/js/fungi-dashboard.js', import.meta.url), 'utf8');
+  const src = dashboardSource;
   const fm = readFileSync(new URL('../assets/js/fungi-field-map.js', import.meta.url), 'utf8');
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  const fn = (name) => { const m = new RegExp('\\n( +)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
+  const fn = (name) => { const m = new RegExp('\\n( *)function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n\\1\\}').exec(src); assert.ok(m, name + ' found'); return m[2]; };
   // openSquarePanel sits directly before renderNamePanel: the slice is its whole body.
   const panelBody = src.slice(src.indexOf('function openSquarePanel'), src.indexOf('function renderNamePanel'));
 
@@ -319,7 +320,7 @@ describe('species squares (TASK-017): browser wiring (source level)', () => {
     assert.strictEqual(src.split(CELL_RE.source).length - 1, 1, 'the pattern is written out once, in parseCellKey');
     for (const f of ['boundaryRings', 'readSpeciesSquares', 'outlineBox', 'openSquarePanel']) assert.ok(/parseCellKey\(/.test(fn(f)), f);
     assert.ok(/parseCellKey\(k\)/.test(src), 'the SVG cell set draws through it');
-    assert.ok(/parseCellKey: parseCellKey/.test(src), 'exported beside meshCell/cellEdges');
+    assert.equal(typeof fd.parseCellKey, 'function', 'exported beside meshCell/cellEdges');
   });
   it('absence breaks nothing: the shared catch degrades to absent, every reader gated', () => {
     assert.ok(/function squaresReady\(\) \{ return squares\.status === 'ready'; \}/.test(src));

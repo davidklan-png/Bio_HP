@@ -12,7 +12,7 @@ changed_range="$(git diff --name-only --diff-filter=ACMR "$base_ref"...HEAD || t
 
 has_npm_script() {
   # Returns 0 if package.json at $1 defines script $2.
-  node -e "process.exit(require('$1/package.json').scripts && require('$1/package.json').scripts['$2'] ? 0 : 1)" 2>/dev/null
+  node -e "process.exit(require('./$1/package.json').scripts && require('./$1/package.json').scripts['$2'] ? 0 : 1)" 2>/dev/null
 }
 
 if echo "$changed_range" | grep -q '^worker/'; then
@@ -34,12 +34,12 @@ if echo "$changed_range" | grep -q '^worker/'; then
   done
 fi
 
-if echo "$changed_range" | grep -Eq '^(site/assets/js/|assets/js/|site/tests/|tests/js/)'; then
+if echo "$changed_range" | grep -Eq '^(assets/js/|tests/)'; then
   echo "Running site JS tests..."
   ./scripts/run-site-js-tests.sh
 fi
 
-if echo "$changed_range" | grep -Eq '^(site/|_config.yml|_layouts/|_includes/|assets/)'; then
+if echo "$changed_range" | grep -Eq '^(_config.yml|_layouts/|_includes/|assets/)'; then
   if command -v bundle >/dev/null 2>&1; then
     echo "Running Jekyll build check..."
     bundle exec jekyll build >/dev/null

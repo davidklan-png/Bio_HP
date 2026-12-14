@@ -1,33 +1,7 @@
-#!/usr/bin/env node
-/**
- * Unit tests for assets/js/github-feed.js helpers.
- * The helpers are reimplemented here so they can be tested in isolation
- * (the source file is an IIFE that runs against the DOM).
- */
-
 import { describe, it } from 'node:test';
-import assert from 'node:assert';
-
-function timeAgo(iso, now) {
-  const then = new Date(iso).getTime();
-  if (!then) return '';
-  const diff = (now ?? Date.now()) - then;
-  const d = Math.floor(diff / 86400000);
-  if (d < 1) return 'today';
-  if (d < 2) return 'yesterday';
-  if (d < 30) return d + 'd ago';
-  if (d < 365) return Math.floor(d / 30) + 'mo ago';
-  return Math.floor(d / 365) + 'y ago';
-}
-
-function langClass(l) {
-  if (!l) return '';
-  return ({
-    'Python': 'py', 'TypeScript': 'ts', 'JavaScript': 'js',
-    'HTML': 'html', 'Go': 'go', 'Rust': 'rust', 'Shell': 'shell',
-    'Markdown': 'markdown'
-  })[l] || '';
-}
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const { timeAgo, langClass } = createRequire(import.meta.url)('../assets/js/github-feed.js');
 
 describe('github-feed: timeAgo', () => {
   const NOW = new Date('2026-05-09T12:00:00Z').getTime();

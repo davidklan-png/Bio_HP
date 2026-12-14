@@ -25,23 +25,13 @@ class Rule:
 
 RULES: tuple[Rule, ...] = (
     Rule(
-        name="Cloudflare Worker TypeScript",
-        source_patterns=("worker/src/*.ts", "worker/src/**/*.ts"),
-        source_exclude_patterns=(
-            "worker/src/*.test.ts",
-            "worker/src/**/*.test.ts",
-            "worker/src/*.spec.ts",
-            "worker/src/**/*.spec.ts",
-        ),
-        test_patterns=(
-            "worker/src/*.test.ts",
-            "worker/src/**/*.test.ts",
-            "worker/src/*.spec.ts",
-            "worker/src/**/*.spec.ts",
-        ),
+        name="Chat Worker JavaScript",
+        source_patterns=("worker/chat-api/*.js",),
+        source_exclude_patterns=("worker/chat-api/*.test.js",),
+        test_patterns=("worker/chat-api/*.test.js",),
     ),
     Rule(
-        name="Site widget JavaScript",
+        name="Site JavaScript",
         source_patterns=("assets/js/*.js", "assets/js/**/*.js"),
         source_exclude_patterns=(
             "assets/js/*.test.js",

@@ -20,6 +20,7 @@ __pycache__/
 *.pyc
 
 # Worker build artifacts
+/.wrangler/
 worker/.wrangler/
 worker/**/.wrangler/
 worker/src/*.js

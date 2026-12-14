@@ -6,12 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {%- if is_ja -%}{%- assign site_title = site.data.site.site_title_ja -%}{%- else -%}{%- assign site_title = site.data.site.site_title -%}{%- endif %}
     {%- if page.layout == 'home' %}
-    <title>{{ page.title }}</title>
+    <title>{{ page.title | escape }}</title>
     {%- else %}
-    <title>{% if page.title %}{{ page.title }} | {% endif %}{{ site_title }}</title>
+    <title>{% if page.title %}{{ page.title | escape }} | {% endif %}{{ site_title }}</title>
     {%- endif %}
-    <meta name="description" content="{{ page.description | default: page.summary | default: site.description | strip_html | strip_newlines | escape }}">
-    <link rel="icon" type="image/png" href="{{ '/assets/images/Kinokomon_512x512.png' | relative_url }}">
+    {%- assign project = site.data.projects[page.project_id] -%}
+    {%- assign value = project.one_line_value -%}
+    {%- if is_ja -%}{%- assign value = project.one_line_value_ja -%}{%- endif -%}
+    {%- assign description = page.description | default: page.summary | default: value | default: site.data.descriptions[en_url][page_lang] | default: page.title | strip_html | strip_newlines %}
+    <meta name="description" content="{{ description | escape }}">
+    <link rel="icon" type="image/png" sizes="48x48" href="{{ '/assets/images/favicon.png' | relative_url }}">
+    {% include structured_data.html %}
     {%- if page.collection == 'articles' %}
     {%- if site.articles_canonical == 'self' %}
     <link rel="canonical" href="{{ page.url | absolute_url }}">
@@ -26,6 +31,20 @@
     <meta property="article:published_time" content="{{ page.date | date_to_xmlschema }}">
     <meta name="twitter:card" content="{% if page.cover %}summary_large_image{% else %}summary{% endif %}">
     {%- else %}
+    {%- assign social_image = '/assets/images/DK_Avatar.jpeg' -%}
+    {%- if project.screenshots.first.src -%}
+      {%- assign social_image = project.screenshots.first.src -%}
+    {%- elsif section == 'kinokomon' -%}
+      {%- assign social_image = '/assets/images/Kinokomon_512x512.png' -%}
+    {%- endif %}
+    <link rel="canonical" href="{{ page.url | absolute_url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ page.title | escape }}">
+    <meta property="og:description" content="{{ description | escape }}">
+    <meta property="og:url" content="{{ page.url | absolute_url }}">
+    <meta property="og:image" content="{{ social_image | absolute_url | escape }}">
+    <meta property="og:locale" content="{% if is_ja %}ja_JP{% else %}en_US{% endif %}">
+    <meta name="twitter:card" content="summary">
     {%- if en_alt != '' %}
     <link rel="alternate" hreflang="en" href="{{ en_alt | absolute_url }}">
     {%- endif %}

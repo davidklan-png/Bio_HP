@@ -39,7 +39,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Run Worker package checks
         run: |
@@ -82,7 +82,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Run site JS tests
         run: ./scripts/run-site-js-tests.sh
@@ -101,3 +101,13 @@ jobs:
 
       - name: Build Jekyll site
         run: bundle exec jekyll build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test site maintenance scripts and built pages
+        run: |
+          python -m pip install playwright requests beautifulsoup4
+          python -m playwright install --with-deps chromium
+          python tests/test_maintenance.py
+          python tests/test_browser.py

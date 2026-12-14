@@ -1,49 +1,20 @@
-#!/usr/bin/env node
-/**
- * Unit tests for assets/js/site.js helpers.
- * The helpers are reimplemented here so they can be tested in isolation
- * (the source file is an IIFE that runs against the DOM).
- */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 
-import { describe, it } from 'node:test';
-import assert from 'node:assert';
-
-function normalizePath(p) {
-  return p.replace(/\/index\.html$/, '/').replace(/\/$/, '') || '/';
-}
-
-function pickThemeIcon(theme) {
-  return theme === 'dark' ? 'sun' : 'moon';
-}
-
-describe('site.js: normalizePath', () => {
-  it('treats /index.html as /', () => {
-    assert.strictEqual(normalizePath('/index.html'), '/');
+test('theme controls work without storage or IntersectionObserver', () => {
+  const attrs = {lang:'ja'};
+  const button = {setAttribute(k,v){this[k]=v},addEventListener(k,fn){this[k]=fn}};
+  const document = {
+    documentElement: {lang:'ja', setAttribute(k,v){attrs[k]=v},getAttribute(k){return attrs[k]}},
+    querySelector: () => button, querySelectorAll: () => [],
+    addEventListener: (event, callback) => callback()
+  };
+  runInNewContext(readFileSync(new URL('../assets/js/site.js',import.meta.url),'utf8'), {
+    document, window:{location:{pathname:'/ja/'}}, get localStorage(){ throw Error('blocked') }
   });
-
-  it('strips trailing slash on nested paths', () => {
-    assert.strictEqual(normalizePath('/projects/'), '/projects');
-  });
-
-  it('treats projects/index.html as /projects', () => {
-    assert.strictEqual(normalizePath('/projects/index.html'), '/projects');
-  });
-
-  it('returns / for the empty / root case', () => {
-    assert.strictEqual(normalizePath('/'), '/');
-  });
-
-  it('leaves bare paths untouched', () => {
-    assert.strictEqual(normalizePath('/kinokomon'), '/kinokomon');
-  });
-});
-
-describe('site.js: theme button icon selection', () => {
-  it('shows the sun icon when current theme is dark (offers light)', () => {
-    assert.strictEqual(pickThemeIcon('dark'), 'sun');
-  });
-
-  it('shows the moon icon when current theme is light (offers dark)', () => {
-    assert.strictEqual(pickThemeIcon('light'), 'moon');
-  });
+  button.click();
+  assert.equal(attrs['data-theme'],'light');
+  assert.match(button['aria-label'],/ダーク/);
 });

@@ -1,6 +1,6 @@
 # Agent Handover Guide
 
-Last updated: 2026-11-26
+Last updated: 2026-12-14
 
 ## Purpose
 
@@ -79,9 +79,9 @@ Bio_HP/
   shared chrome for every page.
 - `assets/css/site.css`: operator-console theme. Includes lang-toggle
   button styles and `html[lang="ja"]` font swap to Noto Sans JP.
-- `assets/js/site.js`: theme toggle, nav active-link highlight,
+- `assets/js/site.js`: theme toggle,
   IntersectionObserver scroll-fade for `[data-fade]`.
-- `assets/js/github-feed.js`: live GitHub fetch with static-card fallback.
+- `assets/js/github-feed.js`: optional GitHub feed (currently unused).
 - `i18n/strings.ja.json`: JA strings for the homepage under `page.home`.
   Keys ending in `.html` are inserted as markup.
 
@@ -89,9 +89,12 @@ Bio_HP/
 - `_data/projects/*.yml`: project content source of truth
 - `projects/*.md`: per-project page routing/front matter
 - `_layouts/default.html`, `_layouts/project.html`: page renderers
-- `_includes/jd_concierge.html`: JD Concierge widget include
-- `assets/js/jd_concierge.js`: JD Concierge client-side logic
-- `assets/css/jd_concierge.css`: JD Concierge styling
+- `assets/js/chat.js`, `assets/css/chat.css`: bilingual portfolio assistant.
+- `worker/chat-api/entry.js` and `worker.js`: shared request quotas and streaming API.
+- `assets/js/fungi-dashboard.js` initializes Shroom Hunter and imports geometry,
+  data readers, display helpers, routing and search from `assets/js/fungi/`.
+- `_data/descriptions.yml`: bilingual metadata for pages without a front matter
+  description or project summary. Keys use the English permalink.
 - `assets/css/styles.css`: legacy Jekyll-page shared styling
 - `assets/images/`: static image assets used by the homepage and
   project screenshots
@@ -137,7 +140,7 @@ To add or change a family agent:
 
 1. Edit the `mon_family` entry in `shared/profile.json` (fields: `slug`, `name`,
    `name_ja`, `icon`, `href`, `external`, `desc_en`, `tag_en`, `desc_ja`, `tag_ja`).
-2. Run `python3 scripts/sync_mon_family.py`. This rewrites the AUTOGEN region in
+2. Run `python3 scripts/sync_mon_family.py` (add `--images` with cwebp installed when icons change and commit `assets/images/family/`). This rewrites the AUTOGEN region in
    `index.html` and the per-card `fam.<slug>.desc` / `fam.<slug>.tag` keys in
    `i18n/strings.ja.json`.
 3. Commit the regenerated files together with the data change.
@@ -179,14 +182,14 @@ David's LinkedIn articles are archived in full on the site.
 
 ## TDD Requirement
 
-For code changes (Worker TS, site JS, workflow Python), use Red -> Green -> Refactor:
+For code changes (Worker JS, site JS, workflow Python), use Red -> Green -> Refactor:
 
 1. Add or update a failing test first.
 2. Implement the minimum code to pass.
 3. Refactor while keeping tests green.
 4. Commit source and test updates together.
 
-Tests live in `tests/` (site JS) and `worker/` (Worker TS).
+Tests live in `tests/` (site JS) and `worker/chat-api/` (Worker JS).
 
 Enforcement exists via `scripts/tdd_guard.py`, local git hooks in `.githooks/`, and CI workflow `.github/workflows/tdd-quality-gates.yml`.
 
@@ -207,9 +210,12 @@ python3 -c "import json; json.load(open('i18n/strings.ja.json'))" && echo I18N_O
 # Japanese home page is in sync with index.html + strings
 python3 scripts/build_ja_home.py --check && python3 tests/test_build_ja_home.py
 
-# Run all site JS tests (covers jd_concierge, about, kinokomon, site,
-# github-feed, fungi dashboard)
+# Test the site and build (Node 22, Ruby 3.2)
 ./scripts/run-site-js-tests.sh
+bundle exec jekyll build
+# Install playwright, requests and beautifulsoup4, then playwright install chromium
+python3 tests/test_maintenance.py
+python3 tests/test_browser.py
 
 # Optional: inspect repo state before commit
 git status --short
@@ -218,7 +224,7 @@ git status --short
 python3 scripts/tdd_guard.py --against origin/main
 
 # Worker checks for code changes
-cd worker && npm run check && npm test
+(cd worker/chat-api && npm run check && npm test)
 ```
 
 ## Commit And Push Workflow

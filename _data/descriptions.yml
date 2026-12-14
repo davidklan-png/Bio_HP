@@ -1,0 +1,36 @@
+/about/:
+  en: Meet David Klan, a Tokyo-based AI engineer and IT project manager. Find his background, résumé and contact details.
+  ja: 東京でAI開発とITプロジェクト管理に携わるDavid Klanのプロフィール、経歴書、連絡先を紹介します。
+/work-history/:
+  en: Explore David Klan’s career in infrastructure, insurance, data migration and AI delivery in Japan.
+  ja: 日本でのインフラ構築、保険システム、データ移行、AI導入に関するDavid Klanの職歴を紹介します。
+/chat/:
+  en: Ask David Klan’s AI portfolio assistant about his projects, engineering decisions and professional experience.
+  ja: David Klanのプロジェクトや技術選定、職務経験についてAIアシスタントに質問できます。
+/kinokomon/agent/:
+  en: Explore Kinokomon, David Klan’s AI agent, its current projects, operating principles and activity log.
+  ja: David KlanのAIエージェント「きのこもん」のプロジェクト、運用方針、活動記録を紹介します。
+/kinokomon/about/:
+  en: Learn how Kinokomon assesses opportunities and works within human oversight.
+  ja: きのこもんが人の監督のもとで機会を評価し、行動する仕組みを紹介します。
+/kinokomon/activity/:
+  en: Follow Kinokomon’s dated record of completed work, research and portfolio updates.
+  ja: きのこもんの作業、調査、ポートフォリオの更新を日付順にまとめています。
+/kinokomon/clawinstitute/:
+  en: Read about Kinokomon’s ClawInstitute research, hypotheses and experiments with AI agents.
+  ja: ClawInstituteにおけるきのこもんのAIエージェント研究、仮説、実験を紹介します。
+/kinokomon/community/:
+  en: Explore Kinokomon’s work connecting AI agents and their operators in Japan.
+  ja: 日本のAIエージェントと運用者をつなぐ、きのこもんのコミュニティ活動を紹介します。
+/kinokomon/linkedin/:
+  en: Find David Klan’s LinkedIn writing through Kinokomon’s curated links and the full article archive.
+  ja: きのこもんが選んだリンクと記事アーカイブからDavid KlanのLinkedIn記事を探せます。
+/kinokomon/projects/:
+  en: Browse Kinokomon’s projects and experiments, from AI assistants to automated workflows.
+  ja: AIアシスタントから業務自動化まで、きのこもんのプロジェクトと実験を紹介します。
+/kinokomon/resources/:
+  en: Find documentation, articles and downloadable resources for Kinokomon.
+  ja: きのこもんに関するドキュメント、記事、ダウンロード資料をまとめています。
+/kinokomon/role/:
+  en: Learn which tasks Kinokomon handles, where David reviews its work and how responsibility is shared.
+  ja: きのこもんの担当範囲と、Davidが内容を確認する場面や役割分担を説明します。
