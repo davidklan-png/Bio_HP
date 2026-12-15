@@ -48,7 +48,7 @@ describe('fungi-field-map: exact JIS rectangles from integer keys', () => {
 });
 
 describe('fungi-field-map: z9 entry clamp', () => {
-  it('fits the whole of Japan at whole zooms well below the cap', () => {
+  it('fits the whole of Japan at overview zooms well below the cap', () => {
     const z = fm.fitZoom({ latMin: 24, latMax: 46, lonMin: 122, lonMax: 154 }, 800, 420);
     assert.ok(z >= 3 && z <= 6, 'Japan entry zoom ' + z);
   });
@@ -58,6 +58,10 @@ describe('fungi-field-map: z9 entry clamp', () => {
     assert.ok(z >= 6 && z <= 9, 'Okinawa entry zoom ' + z);
     const tiny = fm.fitZoom({ latMin: 35.6, latMax: 35.7, lonMin: 139.7, lonMax: 139.8 }, 390, 500);
     assert.strictEqual(tiny, fm.ENTRY_MAX_ZOOM);
+  });
+  it('fits a city at native raster scale without cropping the bounds', () => {
+    const tokyo = fd.zoomBox([35.69, 35.69, 139.692, 139.692]);
+    assert.equal(fm.fitZoom(tokyo, 332, 360), 8);
   });
   it('clamps degenerate input to a safe floor', () => {
     assert.strictEqual(fm.fitZoom(null, 400, 400), 0);

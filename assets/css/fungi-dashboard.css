@@ -5,24 +5,24 @@
 /* Author display rules (.fd-area grid, .fd-btn inline-flex + min sizes) beat the UA [hidden]
    style, so #fd-area and the more-buttons rendered before JS filled them. This wins everything. */
 [hidden] { display: none !important; }
-.fd { --ink: #e8eef5; --muted: #8895a4; --line: #1f2a37; --line-strong: #2a3949; --panel: #10161e; --elev: #182230;
+.fd { --ink: #e8eef5; --muted: #a4b3c4; --line: #1f2a37; --line-strong: #2a3949; --panel: #10161e; --elev: #182230;
   --brand: #5eead4; --brand-soft: rgba(94, 234, 212, 0.12); --brand-line: rgba(94, 234, 212, 0.32); --amber: #f5b249; --rose: #fb7185;
   /* Sequential record-count buckets: every step holds 3:1 against the panel and the tinted "water";
      the three low steps deliberately spread in lightness so they read apart at a glance (PR #46 review). */
-  --fd-b0: #1f8a80; --fd-b1: #22a79a; --fd-b2: #38c3b5; --fd-b3: #5cdcca; --fd-b4: #86ecdf;
+  --fd-b0: #239d9c; --fd-b1: #1ab6ac; --fd-b2: #4adaae; --fd-b3: #95f2bb; --fd-b4: #e2ffcb;
   /* Estimate ramp (TASK-013): amber mixed with the panel, so no colour means one thing on the
      all-time map and another on the estimate map. Same direction as the teal ramp above (more
      records = brighter) and the same 3:1 floor on panel and water. No new colour values. */
   --fd-e0: color-mix(in srgb, var(--amber) 60%, var(--panel)); --fd-e1: color-mix(in srgb, var(--amber) 70%, var(--panel)); --fd-e2: color-mix(in srgb, var(--amber) 80%, var(--panel)); --fd-e3: color-mix(in srgb, var(--amber) 90%, var(--panel)); --fd-e4: var(--amber);
-  --fd-land: #24344a; --fd-coast: #7c8ea3;
+  --fd-sea: #0d1c2c; --fd-land: #263e52; --fd-coast: #526d83;
   --fd-sel-halo: #0b1220; --fd-sel-core: #5eead4; }
 :root[data-theme="light"] .fd { --ink: #0b1220; --muted: #5a6573; --line: #e3e8ee; --line-strong: #cdd5de; --panel: #ffffff; --elev: #eef2f5;
-  --brand: #0d9488; --brand-soft: rgba(13, 148, 136, 0.10); --brand-line: rgba(13, 148, 136, 0.35); --amber: #b45309; --rose: #e11d48;
-  --fd-b0: #35948a; --fd-b1: #2a7f75; --fd-b2: #1e6a60; --fd-b3: #125449; --fd-b4: #0a3f37;
+  --brand: #077369; --brand-soft: rgba(13, 148, 136, 0.10); --brand-line: rgba(13, 148, 136, 0.35); --amber: #b45309; --rose: #e11d48;
+  --fd-b0: #338d85; --fd-b1: #15847d; --fd-b2: #036964; --fd-b3: #074f55; --fd-b4: #062f41;
   /* More records = darker, like the teal ramp. Amber alone cannot span five steps on white
      above 3:1, so the top two mix toward ink. */
   --fd-e0: color-mix(in srgb, var(--amber) 80%, var(--panel)); --fd-e1: color-mix(in srgb, var(--amber) 90%, var(--panel)); --fd-e2: var(--amber); --fd-e3: color-mix(in srgb, var(--amber) 85%, var(--ink)); --fd-e4: color-mix(in srgb, var(--amber) 70%, var(--ink));
-  --fd-land: #dbe5ec; --fd-coast: #76899a;
+  --fd-sea: #dbeaf3; --fd-land: #f6f6ee; --fd-coast: #97adba;
   --fd-sel-halo: #ffffff; --fd-sel-core: #0b1220;
   background: #f5f7f9; border-radius: 14px; padding-inline: clamp(14px, 2.4vw, 28px); }
 .fd { --fd-gap: clamp(14px, 2vw, 22px);
@@ -31,49 +31,50 @@
   /* Sticky-map geometry: the site nav (site.css) is 60 px + 1 px border; one property,
      not a magic number, feeds both the sticky top and the height calc (TASK-007). */
   --fd-nav-h: 61px; --fd-sticky-top: calc(var(--fd-nav-h) + 10px);
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fd-gap); padding-block: clamp(18px, 3vw, 36px); }
-.fd-head { display: grid; gap: 6px; }
-.fd-kicker { font: 500 13px/1.3 var(--mono); color: var(--brand); margin: 0; }
-.fd-title { font: 600 clamp(28px, 4vw, 44px)/1.08 var(--display); color: var(--ink); margin: 0; text-wrap: balance; max-width: 26ch; }
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fd-gap); padding-block: clamp(16px, 2vw, 24px); }
+.fd-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; }
+.fd-lead-link { grid-column: 2; grid-row: 1 / 3; color: var(--brand); font-size: 14px; }
+.fd-lede, .fd-head .fd-status { grid-column: 1; }
+.fd-title { font: 600 clamp(26px, 3vw, 36px)/1.08 var(--display); color: var(--ink); margin: 0; text-wrap: balance; max-width: 26ch; }
 html[lang="ja"] .fd-title { font-family: "Noto Sans JP", var(--sans); max-width: 24em; }
-/* One-line lede (TASK-007 header budget): the page container (min(1240px, 94vw)) bounds it. */
-.fd-lede { color: var(--muted); max-width: none; margin: 0; font-size: 16.5px; line-height: 1.6; }
+
+.fd-lede { min-height: 1.6em; color: var(--muted); max-width: none; margin: 0; font-size: 16.5px; line-height: 1.6; }
 .fd-status { color: var(--rose); margin: 0; }
-.fd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; margin-top: 2px; }
-.fd-kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 8px 14px; }
-.fd-kpi:last-child { border-color: var(--brand-line); background: var(--brand-soft); }
+.fd-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 20px; min-height: 208px; }
+.fd-kpi { background: var(--elev); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 8px 14px; }
+.fd-kpi:last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; border-color: var(--brand-line); background: var(--brand-soft); }
 /* The leads tile links to the national leads card; same look, no div/anchor drift. */
 a.fd-kpi { display: block; text-decoration: none; }
 a.fd-kpi:hover, a.fd-kpi:focus-visible { border-color: var(--brand); }
-.fd-kpi__value { font: 600 clamp(20px, 2.4vw, 26px)/1.05 var(--display); color: var(--ink); white-space: nowrap; }
+.fd-kpi__value { font: 600 clamp(19px, 2vw, 23px)/1.05 var(--display); color: var(--ink); white-space: nowrap; }
 .fd-kpi__label { color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.35; }
-/* Under 600 px (TASK-018): two columns, the leads tile spanning both, so the map starts
-   one screen sooner at 375 px instead of five stacked tiles. minmax(0, 1fr) lets a tile
-   shrink before its nowrap figure can overflow at 320 px. */
-@media (max-width: 599px) {
-  .fd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fd-kpi:last-child { grid-column: 1 / -1; }
-}
+.fd-kpi:last-child::after { content: "↓"; margin-left: auto; color: var(--brand); }
+.fd-kpi:last-child .fd-kpi__label { margin: 0; }
+.fd-kpi:last-child .fd-kpi__value { color: var(--brand); }
 
 /* Workspace (TASK-007): one toolbar above both columns — sticky map left, inspector right. */
 .fd-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fd-gap); }
-.fd-toolbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.fd-toolbar .fd-mapnav, .fd-toolbar .fd-mapbar, .fd-toolbar .fd-filters { margin: 0; }
-.fd-toolbar .fd-mapnav { flex: 0 1 auto; min-width: 0; }
-.fd-toolbar .fd-search { flex: 1 1 260px; margin: 0; }
-.fd-toolbar .fd-context { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 14px; }
+.fd-toolbar { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: start; }
+.fd-toolbar > * { grid-column: 1 / -1; min-width: 0; }
+.fd-toolbar .fd-search { grid-column: 1; margin: 0; }
+.fd-toolbar .fd-mapbar { grid-column: 2; grid-row: 1; margin: 0; }
+.fd-toolbar .fd-mapnav { margin: 0; }
+.fd-toolbar .fd-mapnav:has(.fd-crumb__up[hidden]) { display: none; }
+.fd-toolbar .fd-context { margin: -8px 0 0; color: var(--muted); }
+.fd-crumb { overflow-wrap: anywhere; }
+.fd-filters select { display: none; }
 @media (min-width: 1024px) {
   .fd-workspace { grid-template-columns: minmax(0, 1.4fr) minmax(360px, 1fr); align-items: start; }
   .fd-mapcol { position: sticky; top: var(--fd-sticky-top); min-width: 0; }
   /* The map column fits the viewport below the nav: 100dvh - sticky top - grid gap,
-     less the card's own chrome (h2 + padding ≈ 80 px) and the 表示中 line (--fd-active-h).
+     less space for the legend, heading, padding and optional active filters.
      The clamp sits on .fd-map itself so the preview bar grows the card, never the map (a
      resizing map would re-anchor Leaflet mid-tap and break the two-tap open flow); vh first
      for dvh-less engines. */
   .fd-mapcol .fd-map {
     flex: none; /* flex:1 would zero the basis and ignore the clamp height */
-    height: clamp(520px, calc(100vh - var(--fd-sticky-top) - var(--fd-gap) - 80px - var(--fd-active-h)), 820px);
-    height: clamp(520px, calc(100dvh - var(--fd-sticky-top) - var(--fd-gap) - 80px - var(--fd-active-h)), 820px); }
+    height: clamp(380px, calc(100vh - var(--fd-sticky-top) - var(--fd-gap) - 142px - var(--fd-active-h)), 720px);
+    height: clamp(380px, calc(100dvh - var(--fd-sticky-top) - var(--fd-gap) - 142px - var(--fd-active-h)), 720px); }
 }
 @media (max-width: 1023px) {
   .fd-mapcol .fd-map { flex: none; min-height: 0; height: clamp(360px, 90vw, 560px); }
@@ -87,8 +88,8 @@ html[lang="ja"] .fd-card h2 { font-family: "Noto Sans JP", var(--sans); }
 .fd-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
 .fd-note { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
 
-.fd-map { position: relative; width: 100%; flex: 1; min-height: 420px; background: radial-gradient(circle at 60% 40%, var(--brand-soft), transparent 70%); border-radius: var(--radius); touch-action: manipulation; }
-.fd-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+.fd-map { position: relative; width: 100%; flex: 1; min-height: 420px; background: var(--fd-sea); border-radius: var(--radius); touch-action: manipulation; }
+.fd-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
 .fd-map__b0 { fill: var(--fd-b0); background: var(--fd-b0); }
 .fd-map__b1 { fill: var(--fd-b1); background: var(--fd-b1); }
 .fd-map__b2 { fill: var(--fd-b2); background: var(--fd-b2); }
@@ -109,15 +110,19 @@ html[lang="ja"] .fd-card h2 { font-family: "Noto Sans JP", var(--sans); }
 .fd-mapspecies > summary { cursor: pointer; display: flex; align-items: center; min-height: 44px;
   font: 600 15px/1.3 var(--sans); color: var(--ink); }
 html[lang="ja"] .fd-mapspecies > summary { font-family: "Noto Sans JP", var(--sans); }
+.fd-mapspecies > summary::after { content: "+"; margin-left: auto; color: var(--brand); font-size: 19px; }
+.fd-mapspecies[open] > summary::after { content: "−"; }
+#fd-mapsp-n:not(:empty) { margin-left: 6px; font: 13px var(--mono); color: var(--muted); }
 .fd-mapsp__list { max-height: 320px; overflow-y: auto; margin-top: 4px; }
 .fd-mapsp__list .fd-empty { color: var(--muted); border-bottom: none; }
 .fd-mapspecies .fd-more { margin-top: 8px; }
-.fd-legend { position: absolute; left: 10px; bottom: 26px; z-index: 900; /* above the one-line tile attribution */ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: calc(100% - 20px); font: 11.5px var(--mono); color: var(--muted); margin: 0; padding: 6px 10px; background: color-mix(in srgb, var(--panel) 86%, transparent); border: 1px solid var(--line); border-radius: var(--radius); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
-.fd-legend[hidden] { display: none; } /* display:flex would otherwise beat [hidden] */
-@media (max-width: 380px) { .fd-legend { bottom: 40px; } } /* the tile attribution wraps to two lines */
-.fd-legend__title { color: var(--ink); }
+.fd-key { margin-top: 12px; }
+.fd-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; color: var(--muted); font: 12px/1.4 var(--mono); }
+.fd-legend__title:not(.fd-legend__title--long) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.fd-legend__title--long { width: 100%; color: var(--ink); }
+.fd-legend__item--wrap { flex-basis: 100%; }
 .fd-legend__item { display: inline-flex; align-items: center; white-space: nowrap; }
-.fd-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; border: 1px solid var(--line-strong); }
+.fd-legend i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; border: 1px solid var(--line-strong); }
 .fd-card figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; line-height: 1.5; }
 
 .fd-bar { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
@@ -167,8 +172,8 @@ html[lang="ja"] .fd-method__sec > summary h3 { font-family: "Noto Sans JP", var(
 html[lang="ja"] .fd-method .fd-method__list { font-family: "Noto Sans JP", var(--sans); }
 .fd-method .fd-method__list li { margin: 5px 0; }
 
-.fd .fd-kpi, .fd .fd-map svg { transition: opacity .4s ease; }
-.fd:not(.is-ready) .fd-map svg { opacity: 0; }
+.fd .fd-kpi, .fd .fd-map > svg { transition: opacity .4s ease; }
+.fd:not(.is-ready) .fd-map > svg { opacity: 0; }
 .fd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fd-mapnav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
 .fd-crumb { display: flex; align-items: center; gap: 6px; min-height: 44px; font: 500 14px var(--sans); }
@@ -213,7 +218,6 @@ button.fd-chip:hover { text-decoration: underline; }
 html[lang="ja"] .fd-chip, html[lang="ja"] .fd-active__label { font-family: "Noto Sans JP", var(--sans); }
 .fd-active__note { margin: 0; }
 /* Never filtered, and labelled so (TASK-013): the KPI tiles and the area month bar. */
-.fd-kpis__scope { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12.5px; }
 .fd-months__scope { grid-column: 1 / -1; font: 11.5px var(--mono); color: var(--muted); }
 /* Estimate ramp: the --fd-e* tokens above, for the SVG cells and the legend swatches. The
    street map reads the same swatches back (see fungi-field-map.js palette()). */
@@ -236,41 +240,58 @@ html[lang="ja"] .fd-chip, html[lang="ja"] .fd-active__label { font-family: "Noto
 /* One search box (TASK-008): a combobox over areas, places, species and genera (the names
    from TASK-014). The popup is a listbox of labelled groups; options are divs driven by
    aria-activedescendant, so nothing inside is a tab stop — focus never leaves the input. */
-.fd-search { display: grid; gap: 8px; margin: 0 0 12px; }
+.fd-search { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 12px; }
 .fd-search[hidden] { display: none; }
-.fd-search input { min-height: 44px; width: 100%; font: 15px var(--sans); color: var(--ink);
+.fd-search input { min-height: 44px; width: 100%; min-width: 0; font: 16px var(--sans); color: var(--ink);
   background: var(--elev); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 6px 10px; }
 .fd-search input:disabled { opacity: .55; }
-.fd-search input::placeholder { color: var(--ink); opacity: .45; }
-.fd-search__results { flex: 1 1 100%; list-style: none; display: grid; gap: 4px; margin: 0; padding: 0;
-  max-height: 264px; overflow-y: auto; }
+.fd-search input::placeholder { color: var(--ink); opacity: .72; }
+/* Results arrive separately for areas, places and names. Keep the filters and map still. */
+.fd-search__results { position: absolute; z-index: 2; inset: 100% 0 auto; list-style: none; display: grid; gap: 4px;
+  margin: 4px 0 0; padding: 2px 8px 8px; background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow); max-height: min(35dvh, 320px); overflow-y: auto; overscroll-behavior: contain; }
 .fd-search__results[hidden] { display: none; }
 .fd-search__head { margin: 6px 0 0; font: 600 13px/1.3 var(--sans); color: var(--muted); }
 html[lang="ja"] .fd-search__head { font-family: "Noto Sans JP", var(--sans); }
-.fd-search__opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+.fd-search__opt { display: flex; flex-wrap: wrap; overflow-wrap: anywhere; align-items: center; gap: 8px; width: 100%; min-height: 44px;
   text-align: left; font: 500 14px var(--sans); color: var(--ink); background: var(--elev);
   border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 12px; cursor: pointer; }
 .fd-search__opt:hover, .fd-search__opt[aria-selected="true"] { background: var(--brand-soft); border-color: var(--brand-line); }
 .fd-search__alt { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .fd-search__more { color: var(--muted); font-size: 13px; padding: 4px 12px; margin-top: 2px; }
-.fd-search__note { margin: 0; flex: 1 1 100%; }
+.fd-search__hint { color: var(--muted); font-size: 13px; line-height: 1.5; min-height: 20px; }
+#fd-protection:not([open]), #fd-protection summary { display: inline; }
+#fd-protection summary, .fd-month-detail summary { color: var(--brand); cursor: pointer; }
+#fd-protection p { margin: 5px 0; max-width: 65ch; }
+.fd-map-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.fd-map-heading h2 { margin: 0; }
+.fd-map-heading span { color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+.fd-area__title, #fd-map-title, #fd-leads { scroll-margin-top: 100px; overflow-wrap: anywhere; }
+.fd-view-map { display: none; }
+.fd-month-detail { font-size: 14px; }
+.fd-month-detail dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.fd-month-detail dl div { display: flex; justify-content: space-between; flex-wrap: wrap; padding: 5px; background: var(--elev); }
+.fd-month-detail dt { color: var(--muted); }
+.fd-month-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.fd-lead-caption { font-size: 14px; }
+#fd-leads-mobile { display: none; }
+.fd-leads { container-type: inline-size; }
+@container (max-width: 634px) {
+  #fd-leads-table { display: none; }
+  #fd-leads-mobile { display: block; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  #fd-leads-mobile li { padding: 12px; border-bottom: 1px solid var(--line); }
+  #fd-leads-mobile a { color: var(--brand); font-size: 16px; overflow-wrap: anywhere; }
+  #fd-leads-mobile details { color: var(--muted); }
+  #fd-leads-mobile summary { padding: 6px 0; cursor: pointer; }
+}
 
-/* Street mode (Leaflet + GSI Pale tiles, entered only from the Street map button).
-   The SVG stays the first paint and the fallback; it is hidden while street is on. */
+/* Interactive geography and zoomed GSI mapping. */
 .fd-map__street { position: absolute; inset: 0; z-index: 1; border-radius: var(--radius); overflow: hidden;
   touch-action: none; } /* inside this box Leaflet owns pan/pinch; the page keeps scrolling elsewhere */
 .fd-map__street[hidden] { display: none; }
 .fd.is-street .fd-map > svg { display: none; }
-.fd-map__street .leaflet-container { background: var(--panel); font: 12.5px var(--sans); }
-/* Provider credit must stay readable and fully visible on small screens. */
-.fd-map__street .leaflet-control-attribution { background: var(--panel); color: var(--muted); white-space: normal;
-  max-width: 100%; font: 12px var(--sans); padding: 2px 8px; border-top-left-radius: 6px; }
-.fd-map__street .leaflet-control-attribution a { color: var(--brand); text-decoration: underline; }
-.fd-map__street .leaflet-bar { border: 1px solid var(--line-strong); border-radius: var(--radius); }
-.fd-map__street .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 20px;
-  color: var(--ink); background: var(--panel); border-bottom-color: var(--line); }
-.fd-map__street .leaflet-bar a:hover { background: var(--elev); }
-
+.fd-map__street.leaflet-container { background: var(--fd-sea); font: 12.5px var(--sans); }
+/* Provider credit wraps below the scale on small screens. */
 .fd-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-top: 80px; }
 .fd-area__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 18px; align-items: end; }
 /* Inspector: the panel is min 360 px wide, so the months bar stacks under the headline
@@ -378,19 +399,19 @@ html[lang="ja"] .fd-area__title { font-family: "Noto Sans JP", var(--sans) !impo
 .fd-mbar span[style*="height:0%"] { display: none; }
 .fd-area .fd-scroll { max-height: 440px; }
 
-@media (prefers-reduced-motion: reduce) { .fd .fd-kpi, .fd .fd-map svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fd .fd-kpi, .fd .fd-map > svg { transition: none; } }
 @media (max-width: 600px) { .fd-cols { grid-template-columns: minmax(0, 1fr); } .fd-bar { grid-template-columns: minmax(0, 9.2em) minmax(40px, 1fr) auto; gap: 8px; font-size: 13px; } .fd-bar__value small { display: none; } .fd-table { font-size: 13px; } }
 
-/* Street mode: Leaflet chrome matches the dashboard (zoom bottom-right, away from the legend). */
+/* Leaflet controls and attribution */
 /* Leaflet owns gestures inside the street container: pinch zooms the map, not the page.
    Page scrolling outside the map is untouched. */
 .fd-map__street { touch-action: none; }
-.fd-map__street .leaflet-control-zoom { position: absolute; right: 10px; top: 10px; /* top right: the legend owns the bottom edge at every width */ border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
-.fd-map__street .leaflet-control-zoom a { width: 36px; height: 36px; line-height: 36px; font: 600 18px var(--sans); color: var(--ink); background: color-mix(in srgb, var(--panel) 88%, transparent); border-bottom: 1px solid var(--line); }
+.fd-map__street .leaflet-control-zoom { position: absolute; right: 10px; top: 10px; margin: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.fd-map__street .leaflet-control-zoom a { width: 44px; height: 44px; font: 600 20px/44px var(--sans); color: var(--ink); background: color-mix(in srgb, var(--panel) 88%, transparent); border-bottom: 1px solid var(--line); }
 .fd-map__street .leaflet-control-zoom a:last-child { border-bottom: none; }
-.fd-map__street .leaflet-control-zoom a:hover { background: var(--brand-soft); color: var(--brand); }
-.fd-map__street .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font: 11px var(--mono); border-radius: var(--radius) 0 0 0; }
-.fd-map__street .leaflet-control-attribution a { color: var(--muted); }
+.fd-map__street .leaflet-control-zoom a:hover { background: var(--panel); color: var(--brand); }
+.fd-map__street .leaflet-control-attribution { white-space: normal; max-width: 100%; padding: 3px 6px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font: 11px var(--mono); border-radius: var(--radius) 0 0 0; }
+.fd-map__street .leaflet-control-attribution a { color: var(--ink); text-decoration: underline; }
 
 /* Figcaption as a short scannable list instead of a wall of prose. */
 .fd-figcaption { margin: 10px 0 0; padding-left: 1.15em; color: var(--muted); font-size: 13.5px; line-height: 1.55; display: grid; gap: 4px; }
@@ -409,4 +430,64 @@ html[lang="ja"] .fd-national__title { font-family: "Noto Sans JP", var(--sans); 
   .fd-national__grid { grid-template-columns: minmax(0, 1fr); }
   .fd-national .fd-leads, .fd-national .fd-hide, .fd-national .fd-national__half { grid-column: auto; }
 }
-.fd-title__ja { display: inline; font-size: 0.5em; font-weight: 500; color: var(--muted); margin-left: 10px; }
+.fd-title__ja { white-space: nowrap; display: inline; font-size: 0.5em; font-weight: 500; color: var(--muted); margin-left: 10px; }
+
+@media (max-width: 1023px) {
+  .fd-area__title { scroll-margin-top: 152px; }
+  .fd-view-map { display: block; min-height: 44px; padding: 4px 0 12px; background: none; border: 0; color: var(--brand); cursor: pointer; font: 500 14px var(--sans); }
+  .fd-inspector:has(#fd-japan:not([hidden])) .fd-view-map { display: none; }
+  .fd-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fd-filters .fd-seg { display: none; }
+  .fd-filters select { display: block; min-width: 0; width: 100%; font: 500 16px var(--sans); background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 8px; height: 44px; text-overflow: ellipsis; }
+  .fd-active__label, .fd-active__chips > span.fd-chip:not(:last-of-type) { display: none; }
+  .fd-active__chips > span.fd-chip:last-of-type { padding: 0; background: transparent; border: none; font-size: 13px; min-height: auto; }
+}
+@media (max-width: 599px) {
+  .fd-head { display: block; }
+  .fd-lead-link { display: none; }
+  .fd-lede { margin-top: 6px; font-size: 14px; }
+  .fd-title { font-size: clamp(21px, 6.8vw, 28px); text-wrap: wrap; }
+  .fd-title__ja { font-size: clamp(10px, 3.15vw, 14px); margin-left: 6px; }
+  .fd-toolbar { gap: 8px; }
+  #fd-locate { justify-content: center; width: 46px; }
+  #fd-locate span { display: none; }
+  #fd-locate svg { width: 20px; height: 20px; }
+  .fd-card--map { padding: 12px; }
+  .fd-map-heading h2 { font-size: 16px; }
+  .fd-legend { font-size: clamp(10px, 3vw, 12px); gap: 5px; }
+  .fd-legend i { margin-right: 3px; width: 10px; height: 10px; }
+  .fd-card .fd-mapcap { font-size: 13px; }
+  .fd-search input { padding-inline: 8px; }
+  .fd-chip { overflow-wrap: anywhere; min-width: 0; }
+  .fd-active__chips button { max-width: 100%; }
+  .fd-title { max-width: 100%; }
+  .fd-area__head { gap: 10px; }
+}
+
+@media (max-width: 360px) {
+  .fd-lede { font-size: 13px; }
+  .fd-map-heading h2 { font-size: 15px; }
+  .fd-map-heading span { font-size: 11px; }
+  .fd-kpi { padding-inline: 9px; }
+  .fd-mapspecies > summary { flex-wrap: wrap; }
+}
+@media (max-width: 380px) {
+  :root[data-theme="light"] .fd { padding-inline: 6px; }
+}
+/* The coastline is a Leaflet vector. Keep it behind the mesh canvas. */
+.fd-map__street .fd-coast { fill: var(--fd-land); fill-opacity: 1; stroke: var(--fd-coast); stroke-width: 1; stroke-opacity: .8; }
+.fd-map__street .fd-city { background: var(--ink); border-radius: 50%; border: 1px solid var(--panel); pointer-events: none; }
+.fd-city span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink); font: 600 12px var(--sans); white-space: nowrap;
+  text-shadow: -1px -1px 1px var(--panel), 1px -1px 1px var(--panel), -1px 1px 1px var(--panel), 1px 1px 1px var(--panel), 0 0 5px var(--panel); }
+.fd-city--left span { left: auto; right: 10px; }
+.fd-map__street .fd-fit { display: grid; place-items: center; cursor: pointer; width: 100%; height: 44px; background: var(--panel); color: var(--ink); border: 0; }
+.fd-map__street .fd-fit:hover { color: var(--brand); }
+.fd-map__street .leaflet-control-scale-line { font: 11px var(--mono); border-color: var(--muted); color: var(--ink); text-shadow: none; background: var(--panel); padding: 2px; }
+.fd-map__street .leaflet-control-scale { margin: 0 0 7px 8px; }
+
+.fd-map__street:has(.leaflet-tile) .leaflet-control-scale { margin-bottom: 44px; }
+.fd-map__street .leaflet-tile-pane { opacity: .62; }
+:root[data-theme="dark"] .fd-map__street .leaflet-tile-pane { filter: invert(.91) hue-rotate(175deg) saturate(.65); }
+.fd-legend__name .fd-legend__item i { height: 14px; width: 24px; }
+.fd-legend__name .fd-legend__sq i { width: 14px; }
+.fd-map__street .leaflet-control-zoom :focus-visible { outline-offset: -3px; }

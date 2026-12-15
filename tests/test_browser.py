@@ -77,7 +77,7 @@ class Site(unittest.TestCase):
             with self.subTest(path=path):
                 page.goto(HOST + path)
                 if path in ("/kinokomon/", "/ja/kinokomon/"):
-                    expect(page.locator(".fd")).to_have_class("fd is-ready")
+                    expect(page.locator(".fd.is-ready")).to_be_visible()
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
         self.assertFalse(self.errors)
 
@@ -99,6 +99,98 @@ class Site(unittest.TestCase):
             for script in page.locator('script[type="application/ld+json"]').all():
                 json.loads(script.text_content())
         self.assertFalse((ROOT / "kinokomon/dashboard").exists())
+
+    def test_map_overview_and_tile_fallback(self):
+        page = self.open("/kinokomon/")
+        expect(page.locator(".fd-city").first).to_be_visible()
+        self.assertFalse(page.locator(".leaflet-tile").count())
+        page.locator(".leaflet-control-zoom-in").click()
+        page.locator(".fd-fit").click()
+        expect(page.locator(".fd-city").first).to_be_visible()
+        # External GSI requests are blocked by this test's local-only route.
+        page.locator("#fd-search-input").fill("Tokyo")
+        expect(page.locator("#fd-search-results")).to_contain_text("東京")
+        page.locator("#fd-search-input").press("Enter")
+        expect(page.locator("#fd-area-retry")).to_be_visible()
+        expect(page.locator("#fd-area-back")).to_be_visible()
+        expect(page.locator("#fd-map > svg")).to_be_visible()
+
+    def test_city_map(self):
+        page = self.open("/kinokomon/")
+        page.route("https://cyberjapandata.gsi.go.jp/**", lambda route: route.fulfill(
+            content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'))
+        search = page.locator("#fd-search-input")
+        search.fill("Tokyo")
+        expect(page.locator("#fd-search-results")).to_contain_text("東京")
+        search.press("Enter")
+        tile = page.locator(".leaflet-tile-loaded").first
+        expect(tile).to_be_visible()
+        expect(page.locator(".fd-city", has_text="Tokyo")).to_be_visible(timeout=1500)
+        self.assertAlmostEqual(tile.bounding_box()["width"], 256, delta=1)
+        page.keyboard.press("Escape")
+        expect(page.locator(".leaflet-tile")).to_have_count(0)
+        expect(page.locator("#fd-area-back")).to_be_hidden()
+
+    def test_search_popup_keeps_map_in_place(self):
+        page = self.open("/kinokomon/")
+        expect(page.locator(".fd-city").first).to_be_visible()
+        search = page.locator("#fd-search-input")
+        top = page.locator("#fd-map").bounding_box()["y"]
+        search.fill("Tokyo")
+        expect(page.locator("#fd-search-results")).to_contain_text("東京")
+        self.assertAlmostEqual(page.locator("#fd-map").bounding_box()["y"], top, delta=2)
+        search.press("Tab")
+        expect(page.locator("#fd-search-results")).to_be_hidden()
+        expect(page.locator("#fd-protection")).to_be_visible()
+
+    def test_field_workspace(self):
+        for path in ("/kinokomon/", "/ja/kinokomon/"):
+            page = self.open(path)
+            expect(page.locator("#fd-map-street")).to_be_visible()
+            self.assertLess(page.locator("#fd-map").bounding_box()["y"], 470)
+            self.assertFalse(page.locator("#fd-legend-all").evaluate(
+                "el => el.getBoundingClientRect().top < document.querySelector('#fd-map').getBoundingClientRect().bottom - 1"))
+            page.locator("#fd-search-input").fill("Tokyo")
+            expect(page.locator("#fd-search-results")).to_contain_text("東京")
+            page.locator("#fd-search-input").fill("Lentinula edodes")
+            expect(page.locator("#fd-search-results")).to_contain_text("Lentinula edodes")
+            page.locator("#fd-search-input").press("Enter")
+            expect(page.locator("#fd-name-title")).to_be_focused()
+            self.assertTrue(page.locator("#fd-view-map").evaluate(
+                "e => document.elementFromPoint(e.getBoundingClientRect().x + 4, e.getBoundingClientRect().y + 5) === e"))
+            self.assertTrue(page.locator("[data-lang-switch]").get_attribute("href").endswith("#" + page.url.split("#")[1]))
+
+    def test_disjoint_areas_and_responsive_filters(self):
+        page = self.open("/kinokomon/#area-g-okinawa-prefecture")
+        expect(page.locator("#fd-area-count")).not_to_be_empty()
+        page.evaluate("location.hash = 'area-okinawa-honto'")
+        expect(page.locator("#fd-area-title")).to_have_text("Okinawa Island")
+        expect(page.locator("#fd-area-count")).not_to_be_empty()
+        page.locator("#fd-month-select").select_option("10")
+        page.locator("#fd-mapspecies summary").click()
+        # A parent and a member must produce the same ranking as the parent alone.
+        both = page.locator("#fd-mapsp-list").inner_text()
+        self.assertTrue(both)
+        page.set_viewport_size({"width": 1280, "height": 850})
+        expect(page.locator('[data-fd-month="10"]')).to_have_attribute("aria-pressed", "true")
+        page.goto(HOST + "/kinokomon/#area-g-okinawa-prefecture")
+        page.reload()
+        expect(page.locator("#fd-area-count")).not_to_be_empty()
+        page.locator('[data-fd-month="10"]').click()
+        page.locator("#fd-mapspecies summary").click()
+        self.assertEqual(both, page.locator("#fd-mapsp-list").inner_text())
+
+    def test_area_reset(self):
+        for base in ("/kinokomon/", "/ja/kinokomon/"):
+            page = self.open(base + "#area-t5339")
+            expect(page.locator("#fd-area-count")).not_to_be_empty()
+            initial = page.locator("#fd-area-meta").inner_text()
+            for control, value in (("#fd-month-select", "10"), ("#fd-kind-select", "m")):
+                page.locator(control).select_option(value)
+                expect(page.locator("#fd-area-meta")).not_to_have_text(initial)
+                page.locator('[data-fd-clear="*"]').click()
+                expect(page.locator("#fd-area-meta")).to_have_text(initial)
+            expect(page.locator("#fd-month-values")).not_to_be_empty()
 
     def test_search_composition(self):
         page = self.open("/ja/kinokomon/")
