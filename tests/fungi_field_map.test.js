@@ -137,6 +137,10 @@ describe('fungi-dashboard: street asset injection', () => {
       { tag: 'script', src: '/assets/js/fungi-field-map.js' }
     ]);
   });
+  it('loads the map adapter from the same release as the map module', async () => {
+    const { STREET_ASSETS } = await import('../assets/js/fungi/map.js?v=release');
+    assert.equal(STREET_ASSETS.at(-1).src, '/assets/js/fungi-field-map.js?v=release');
+  });
   it('creates link/script tags with the right attributes and resolves when each loads', async () => {
     const doc = stubDoc();
     const p = fd.injectAssets(doc, fd.STREET_ASSETS);

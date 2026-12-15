@@ -115,6 +115,18 @@ class Site(unittest.TestCase):
         expect(page.locator("#fd-area-back")).to_be_visible()
         expect(page.locator("#fd-map > svg")).to_be_visible()
 
+    def test_dashboard_assets_share_release(self):
+        page = self.open("/kinokomon/")
+        expect(page.locator(".fd-city").first).to_be_visible()
+        urls = page.evaluate(r"""performance.getEntriesByType("resource")
+            .map(r => r.name).filter(url => /\/assets\/(js|css)\/fungi/.test(url))""")
+        files = {urlparse(url).path.split("/")[-1]: urlparse(url).query for url in urls}
+        version = files["fungi-dashboard.css"]
+        self.assertTrue(version.startswith("v="))
+        for name in ("fungi-dashboard.js", "display.js", "search.js", "map.js", "fungi-field-map.js"):
+            self.assertEqual(files[name], version, name)
+        self.assertTrue(all(urlparse(url).query == version for url in urls), urls)
+
     def test_city_map(self):
         page = self.open("/kinokomon/")
         page.route("https://cyberjapandata.gsi.go.jp/**", lambda route: route.fulfill(
