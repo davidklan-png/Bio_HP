@@ -242,7 +242,6 @@ describe('fungi-dashboard: bucket classes and palette', () => {
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   const block = (sel) => css.slice(css.indexOf(sel)).slice(0, css.slice(css.indexOf(sel)).indexOf('}'));
   const hexVar = (b, name) => b.match(new RegExp('--' + name + ':\\s*(#[0-9a-fA-F]{6})'))[1];
-  const softVar = (b) => b.match(/--brand-soft:\s*rgba?\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/).slice(1).map(Number);
   const lum = (hex) => {
     const c = hex.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255)
       .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
@@ -258,10 +257,10 @@ describe('fungi-dashboard: bucket classes and palette', () => {
       const colors = [0, 1, 2, 3, 4].map((i) => hexVar(b, 'fd-b' + i));
       assert.strictEqual(new Set(colors).size, 5, name + ' buckets must be distinct');
       const panel = hexVar(b, 'panel');
-      const [r, g, bl, a] = softVar(b); // the map's radial tint over the panel is the "water"
-      const pc = panel.slice(1).match(/../g).map((x) => parseInt(x, 16));
-      const waterBlend = '#' + [r, g, bl].map((v, i) => Math.round(a * v + (1 - a) * pc[i]).toString(16).padStart(2, '0')).join('');
+      const waterBlend = hexVar(b, 'fd-sea');
+      const land = hexVar(b, 'fd-land');
       for (let i = 0; i < 5; i++) {
+        assert.ok(contrast(colors[i], land) >= 3, name + ' b' + i + ' vs land ' + contrast(colors[i], land).toFixed(2));
         assert.ok(contrast(colors[i], panel) >= 3, name + ' b' + i + ' vs panel ' + contrast(colors[i], panel).toFixed(2));
         assert.ok(contrast(colors[i], waterBlend) >= 3, name + ' b' + i + ' vs water ' + contrast(colors[i], waterBlend).toFixed(2));
       }
@@ -593,16 +592,12 @@ describe('UI restructure (comprehensive visual pass)', () => {
     assert.ok(/function clearArea\(keepHash\) \{\n    closeName\(\);/.test(src) && /function closeName\(push\) \{[\s\S]*?clearCrumb\(\)/.test(src),
       'deselecting goes through closeName, which clears the crumb (TASK-014)');
   });
-  it('legend overlays the map itself (both renderers) with backdrop and no pointer capture', () => {
-    assert.ok(inc.includes('fd-legend--onmap'));
-    assert.ok(/\.fd-legend \{[^}]*position: absolute/.test(css) && css.includes('pointer-events: none'));
-  });
-  it('the legend owns the bottom edge: zoom sits top right, the legend sits above the attribution', () => {
-    const fm = fs.readFileSync(new URL('../assets/js/fungi-field-map.js', import.meta.url), 'utf8');
-    assert.ok(fm.includes("L.control.zoom({ position: 'topright' })"), 'zoom top right, clear of a legend that wraps at any width');
-    assert.ok(/\.fd-map__street \.leaflet-control-zoom \{[^}]*top: 10px;/.test(css), 'and not at the bottom');
-    assert.ok(/\.fd-legend \{[^}]*bottom: 26px;/.test(css), 'legend above the one-line tile attribution');
-    assert.ok(/@media \(max-width: 380px\) \{ \.fd-legend \{ bottom: 40px; \} \}/.test(css), 'and above a two-line attribution on the narrowest screens');
+  it('reserves a separate legend outside the map and leaves Leaflet icons alone', () => {
+    assert.ok(inc.includes('class="fd-key"'));
+    assert.ok(inc.indexOf('class="fd-key"') < inc.indexOf('id="fd-legend-all"'));
+    assert.ok(!css.includes('.fd-map svg {'), 'only the direct child SVG fills the map');
+    assert.ok(css.includes('.fd-map > svg {'));
+    assert.ok(css.includes('.fd-map__street .leaflet-control-zoom'));
   });
   it('buckets stay a single-hue sequential ramp per theme (no warm accent mid-scale)', () => {
     const dark = /--fd-b0: (#[0-9a-f]+); --fd-b1: (#[0-9a-f]+); --fd-b2: (#[0-9a-f]+); --fd-b3: (#[0-9a-f]+); --fd-b4: (#[0-9a-f]+);/.exec(css);
@@ -669,10 +664,10 @@ describe('product round: app identity and layout', () => {
     assert.ok(css.includes('@media (min-width: 1024px)'), 'two columns from 1024 px');
     assert.ok(css.includes('minmax(0, 1.4fr) minmax(360px, 1fr)'), 'the task column widths');
   });
-  it('kind chips are back beside the month chips (TASK-013, F2); no slicer markup returns', () => {
+  it('desktop kind and month chips have compact mobile equivalents', () => {
     assert.ok(inc.includes('id="fd-month"'));
     for (const k of ['all', 'm', 'l', 'o']) assert.ok(inc.includes(`data-fd-kind="${k}"`), 'kind chip ' + k);
-    assert.ok(!inc.includes('fd-kind-slicer') && !inc.includes('<select'), 'chips, not a slicer');
+    assert.ok(inc.includes('id="fd-kind-select"') && inc.includes('id="fd-month-select"'));
     assert.ok(src.includes("[data-fd-kind]"), 'the script wires the chips');
   });
   it('figcaption copy removed but live counters kept for assistive tech', () => {
@@ -899,8 +894,8 @@ describe('TASK-008: unified search markup', () => {
   const inc = readFileSync(new URL('../_includes/fungi_dashboard.html', import.meta.url), 'utf8');
   const src = dashboardSource;
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
-  it('ships one labelled combobox input wired to a listbox; no select, no toggle remains', () => {
-    for (const gone of ['<select', 'fd-area-pick', 'fd-search-place', 'fd-search-genus'])
+  it('ships one labelled combobox input wired to a listbox; no duplicated area picker or search toggle remains', () => {
+    for (const gone of ['fd-area-pick', 'fd-search-place', 'fd-search-genus'])
       assert.ok(!inc.includes(gone), 'include must not contain ' + gone);
     for (const gone of ['fd-area-pick', 'fd-search-place', 'fd-search-genus'])
       assert.ok(!src.includes(gone), 'script must not reference ' + gone);
@@ -914,7 +909,7 @@ describe('TASK-008: unified search markup', () => {
   it('deletes the picker and toggle CSS and bumps the stamp', () => {
     assert.ok(!css.includes('.fd-picker'), 'picker CSS gone');
     assert.ok(!css.includes('.fd-search__field'), 'joined-field CSS gone');
-    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped (TASK-019, again over TASK-018)');
+    assert.ok(inc.includes('?v=2026-12-15-1'), 'CSS stamp bumped (TASK-019, again over TASK-018)');
   });
   it('gives the leads table fixed columns and lets the prose column take the rest (TASK-020)', () => {
     assert.ok(/#fd-leads-table \{ table-layout: fixed; min-width: 630px; \}/.test(css), 'fixed layout with a floor, so narrow cards scroll instead of starving the last column');
@@ -1376,14 +1371,14 @@ describe('TASK-011: mapSpeciesRank (loaded-area accumulator)', () => {
     assert.strictEqual(nov.find((r) => r.n === 'Amanita muscaria').areas, 2); // both islands fruit it in Nov
     assert.ok(!nov.some((r) => r.n === 'Tricholoma matsutake')); // Oct only
   });
-    it('carries a taxon key only while every contributor agrees (item 5 key links)', () => {
+  it('keeps each taxon key when homonyms differ across areas', () => {
       const keyed = [
         [{ n: 'A', c: 'K1', r: 3, m: [1] }, { n: 'B', lk: 'L1', r: 2, m: [1] }],
         [{ n: 'A', c: 'K1', r: 1, m: [1] }, { n: 'B', lk: 'L2', r: 1, m: [1] }]   // B: disagreeing legacy keys
       ];
       const by = Object.fromEntries(fd.mapSpeciesRank(keyed, 0, '').map((r) => [r.n, r]));
       assert.strictEqual(by.A.c, 'K1');          // same COL key on both areas: kept
-      assert.strictEqual(by.B.lk, undefined);    // homonym keys disagree: link by name
+      assert.deepStrictEqual(fd.mapSpeciesRank(keyed, 0, '').filter(x => x.n === 'B').map(x => x.lk), ['L1', 'L2']);
       assert.ok(dashboardSource
         .includes('gbifTaxonUrl(s.c, s.lk, s.n)'), 'the disclosure uses the keys');
     });
@@ -1409,15 +1404,15 @@ describe('TASK-011: disclosure, caption and gating (source level)', () => {
   const css = readFileSync(new URL('../assets/css/fungi-dashboard.css', import.meta.url), 'utf8');
   it('ships the collapsed disclosure under the map with a live N, in both languages', () => {
     assert.ok(inc.includes('<details class="fd-mapspecies"'));
-    assert.ok(inc.includes('Species on the map (<span id="fd-mapsp-n">0</span>)'));
-    assert.ok(inc.includes('地図上の種（<span id="fd-mapsp-n">0</span>）'));
+    assert.ok(inc.includes('Browse recorded species<span id="fd-mapsp-n"></span>'));
+    assert.ok(inc.includes('記録された種を見る<span id="fd-mapsp-n"></span>'));
     for (const id of ['fd-mapsp-list', 'fd-mapsp-more', 'fd-mapsp-note']) assert.ok(inc.includes(`id="${id}"`), id);
     assert.ok(inc.indexOf('id="fd-map"') < inc.indexOf('class="fd-mapspecies"'), 'under the map');
   });
   it('adds the caption sentence to the map figure in both languages', () => {
     assert.ok(inc.includes('<figcaption class="fd-mapcap">'));
-    assert.ok(inc.includes("Select a square or island to see what's recorded there and what could be found nearby."));
-    assert.ok(inc.includes('マスまたは島を選ぶと、その地域の記録と近隣で見つかる可能性のある種が表示されます。'));
+    assert.ok(inc.includes("Tap a square to preview it. Tap again for area details."));
+    assert.ok(inc.includes('区画をタップで概要、もう一度タップで地域の詳細を表示します。'));
   });
   it('gates possible-species content to the area view; the Japan view stays clean', () => {
     const areaAt = inc.indexOf('id="fd-area"');
@@ -1586,7 +1581,7 @@ describe('TASK-013: honest filters (source level)', () => {
     assert.strictEqual((est.match(/class="fd-map__e[0-4]"/g) || []).length, 5, 'five ramp swatches of their own');
     assert.ok(!/fd-map__b[0-4]/.test(est), 'the estimate legend never borrows the all-time buckets');
     assert.ok(est.includes('class="fd-map__nx"'), 'the hatched entry');
-    assert.ok(inc.includes('fd-legend--onmap'), 'still the on-map legend');
+    assert.ok(inc.includes('class="fd-key"'), 'legend below the map');
     assert.ok(!inc.includes('選択した月・種類の推定記録数') && !inc.includes('month &amp; kind)'), 'the old promise of a kind choice is gone');
   });
   it('withheld wording, and the tap preview says what the hatch means', () => {
@@ -1598,13 +1593,12 @@ describe('TASK-013: honest filters (source level)', () => {
   it('labels what is never filtered: KPI tiles and area totals; the national heading names the section, not a scope', () => {
     assert.ok(inc.includes('<h2 class="fd-national__title">{% if ja %}日本での同定の機会{% else %}Identification Opportunities in Japan{% endif %}</h2>'));
     assert.ok(!inc.includes('Across all of Japan') && !inc.includes('日本全体のデータ'));
-    assert.ok(src.includes("allTimeScope: ['All of Japan, all time', '日本全体・全期間']"));
-    assert.ok(/function renderKpis\(d\) \{[\s\S]*?fd-kpis__scope[\s\S]*?\n  \}/.test(src), 'every KPI render carries the caption');
+    assert.ok(inc.indexOf('id="fd-kpis"') > inc.indexOf('All of Japan, all time'), 'the inspector heading scopes the statistics');
     assert.ok(src.includes("matching: ['Matching species: {n}', '条件に合う種：{n}']"));
-    assert.ok(/function renderArea\(\) \{[\s\S]*?t\('matching'\)[\s\S]*?\n  \}/.test(src), 'the area header gains the matching count');
+    assert.ok(src.includes('areaMeta(state.sel, t, matches)'), 'the area header receives the current filter count');
     // found in the browser: the header is re-rendered on every filter change, so the count
     // must be rebuilt from areaMeta(), never appended (it read "…9 · …2 · …0" after three clicks)
-    assert.ok(/function areaMeta\(sel\) \{[\s\S]*?\n  \}/.test(src), 'the unfiltered totals come from one builder');
+    assert.ok(/function areaMeta\(sel, t, matches\) \{[\s\S]*?\n\}/.test(src), 'the unfiltered totals come from one builder');
     assert.strictEqual((src.match(/\$\('fd-area-meta'\)\.textContent = areaMeta\(/g) || []).length, 2, 'selection and filter paths both rebuild the header');
     assert.ok(!/fd-area-meta'\)\.textContent \+=/.test(src), 'nothing appends to the header');
     assert.ok(src.includes("allFungi: ['All fungi', 'すべての菌類']") && src.includes('fd-months__scope'), 'the area month bar is labelled all-fungi under a kind');
@@ -1715,7 +1709,7 @@ describe('TASK-013: honest filters (source level)', () => {
     assert.deepStrictEqual(fd.mapSpeciesRank(areas, 0, ''), fd.mapSpeciesRank(areas, 0, '', undefined), 'no kind = every kind');
   });
   it('every translatable string the script adds is paired EN/JA', () => {
-    const keys = ['showing', 'allMonths', 'allFungi', 'records', 'estimate', 'resetAll', 'remove', 'allTimeScope', 'matching', 'noEstimate',
+    const keys = ['showing', 'allMonths', 'allFungi', 'records', 'estimate', 'resetAll', 'remove', 'matching', 'noEstimate',
       'researchSlice', 'researchLoading', 'researchUnavailable'];
     for (const k of keys) {
       const m = new RegExp("\\n +" + k + ": \\['[^']+', '[^']+'\\],?\\n").exec(src);
@@ -1794,12 +1788,10 @@ describe('TASK-018: attribution, All-Japan label, mobile KPIs, species-on-map so
       /<h2 class="fd-inspector__title">\{% if ja %\}日本全体・全期間\{% else %\}All of Japan, all time\{% endif %\}<\/h2>/.test(inc),
       'the heading gains the 全期間 / all-time wording');
   });
-  it('pairs the KPI tiles into two columns under 600 px, the leads tile spanning both, behind a bumped stamp', () => {
-    assert.ok(/@media \(max-width: 599px\) \{\s*\.fd-kpis \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css),
-      'a two-column grid under 600 px');
-    assert.ok(/\.fd-kpi:last-child \{ grid-column: 1 \/ -1; \}/.test(css), 'the leads tile spans both columns');
-    assert.ok(/fungi-dashboard\.css' \| relative_url \}\}\?v=2026-12-02-1"/.test(inc), 'the CSS stamp is bumped');
-    assert.ok(!inc.includes('?v=2026-11-27-1'), 'the old stamp is gone');
+  it('puts two-column national totals after the map in the Japan inspector', () => {
+    assert.ok(inc.indexOf('id="fd-kpis"') > inc.indexOf('id="fd-japan"'));
+    assert.ok(css.includes('.fd-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))'));
+    assert.ok(css.includes('.fd-kpi:last-child { grid-column: 1 / -1;'));
   });
   it('mapSpeciesRank over the areas a visit opened keeps a 6th area\'s predecessors', () => {
     // The old path read the five-entry detail cache, so opening a 6th area evicted the
@@ -1863,6 +1855,34 @@ describe('dashboard modules', () => {
     })) {
       const mod = await import(`../assets/js/fungi/${name}.js`);
       assert.equal(fd[helper], mod[helper]);
+    }
+  });
+});
+
+describe('Field workspace accuracy', () => {
+  it('counts a group and its islands only once, regardless of visit order', () => {
+    const ix = [{ id: 'a' }, { id: 'b' }, { id: 'c' },
+      { id: 'pair', members: ['a', 'b'] }, { id: 'all', members: ['a', 'b', 'c'] }];
+    for (const ids of [['a', 'pair', 'all'], ['all', 'pair', 'a']]) {
+      assert.deepStrictEqual(fd.disjointAreaIds(ids, ix), ['all']);
+    }
+    assert.deepStrictEqual(fd.disjointAreaIds(['a', 'pair', 'c'], ix).sort(), ['c', 'pair']);
+  });
+  it('keeps same-name taxa with different keys distinct, even within one area', () => {
+    const a = { n: 'Publicus test', c: 'C1', r: 4 };
+    const b = { n: a.n, c: 'C2', r: 5 };
+    assert.deepStrictEqual(fd.mapSpeciesRank([[a, b], [a]], 0, '').map(x => [x.c, x.r]), [['C1', 8], ['C2', 5]]);
+  });
+  it('clears the matching count on reset and keeps filtered zeroes', () => {
+    const sel = { row: { records: 50, species: 10 } };
+    const t = k => k === 'matching' ? 'Matching {n}' : k;
+    assert.deepStrictEqual(fd.areaMeta(sel, t, 0), ['50 records', '10 species', 'Matching 0']);
+    assert.deepStrictEqual(fd.areaMeta(sel, t, null), ['50 records', '10 species']);
+  });
+  it('includes bilingual city search anchors', () => {
+    const places = require('../assets/data/shroomhunt/japan-outline.json').places;
+    for (const q of ['Tokyo', '東京', 'とうきょう', 'Osaka', '大阪市']) {
+      assert.strictEqual(fd.searchAll(q, { places })[0]?.group, 'places', q);
     }
   });
 });

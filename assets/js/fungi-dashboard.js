@@ -13,13 +13,13 @@ import {
   summaryTrusted, unpublishedCells, visibleRows, whereText,
 } from './fungi/data.js';
 import {
-  MONTHS_EN, SPECIES_T, TABS, areaEvidenceMix, esc, familyLabel, findSpeciesEntry, fmtInt,
+  SPECIES_T, TABS, areaMeta, areaEvidenceMix, esc, familyLabel, findSpeciesEntry, fmtInt,
   gbifTaxonUrl, label, markersHtml, methodSnapshot, missingCoordsPct, monthName, monthStrip,
   nextTab, pct, speciesDetailsHtml, speciesMarkers, speciesNameCell, speciesSlugFor, st,
-  topFamilies, topRecorded, triage,
+  topFamilies, topRecorded, leadRows,
 } from './fungi/display.js';
 import {
-  extraWords, familyGenera, foldQuery, genusFileSlug, isLatinQuery, mapSpeciesRank, nameFold,
+  disjointAreaIds, extraWords, familyGenera, foldQuery, genusFileSlug, isLatinQuery, mapSpeciesRank, nameFold,
   nameRowIdx, noMatchKind, searchAll, speciesByKey, suggestGroups, summarySpeciesRank,
 } from './fungi/search.js';
 import {
@@ -63,8 +63,8 @@ function startDashboard(root) {
     byName: ['matched by place name', '地名で照合'],
     unresolved: ['records not identified to species', '件は種まで未同定'],
     sampling: ['≈{share}% of records in this area come from one survey ({title}).', 'この地域の記録の約{share}%は1つの調査（{title}）によるものです。'],
-    streetLoading: ['Loading the street map…', '詳細地図を読み込み中…'],
-    streetReady: ['Street map shown. Tap a square to preview it; tap again to open its area.', '詳細地図を表示しました。区画をタップで概要、もう一度タップで地域を開きます。'],
+    streetLoading: ['Loading the interactive map…', '詳細地図を読み込み中…'],
+    streetReady: ['Map ready. Tap a square to preview it; tap again to open its area.', '地図を表示しました。区画をタップで概要、もう一度タップで地域を開きます。'],
     streetFail: ['Street map tiles are unavailable, so the simple map is back. Press Retry for the street map.', '詳細地図のタイルを取得できないため、簡易地図に戻りました。「再試行」で詳細地図に戻れます。'],
     streetExit: ['Back to the simple map.', '簡易地図に戻りました。'],
     researchLoading: ['Loading research data…', 'リサーチデータを読み込み中…'],
@@ -76,7 +76,6 @@ function startDashboard(root) {
     researchWithheld: ['withheld', '非公開'],
     resetAll: ['Reset all', 'すべて解除'],
     remove: ['Remove filter: {label}', '{label}を解除'],
-    allTimeScope: ['All of Japan, all time', '日本全体・全期間'],
     matching: ['Matching species: {n}', '条件に合う種：{n}'],
     searchCount: ['results', '件の結果'],
     nameFailed: ['The details could not be loaded. Try again in a moment.', '詳細を読み込めませんでした。しばらくしてからもう一度お試しください。'],
@@ -108,13 +107,13 @@ function startDashboard(root) {
     genusSquares: ['Squares with many genus-only records', '属止まりの記録が多い区画'],
     geoLoading: ['Loading place names…', '地名データを読み込み中…'],
     geoAbsent: ['Place search is unavailable: the reference geography could not be loaded.', '参照地理データを読み込めないため、地名検索は利用できません。'],
-    masking: ['To prevent over-collection, Red List and commercially collected species are left out of search and maps at species level; their genera stay searchable.', '乱獲防止のため、レッドリスト掲載種と商用採集の対象種は、種レベルの記録を検索や地図から除いています（属は検索できます）。'],
+    masking: ['Sensitive species are hidden.', '保護対象種は非表示です。'],
     searchCentred: ['Map centred on', '表示位置を移動：'],
     noSpecies: ['No species match these filters.', '条件に合う種はありません。'],
     noPossible: ['No nearby candidates of this kind.', 'この種類の候補はありません。'],
     areasN: ['areas', '地域'],
     mapspEmpty: ['Open a square or island on the map to list its species here.', '地図のマスや島を開くと、ここに種が一覧表示されます。'],
-    mapspNote: ['From the areas opened in this session, ranked by how many of them record each species.', 'このセッションで開いた地域のうち、記録している地域の数が多い順に表示しています。'],
+    mapspNote: ['All-time records in the areas you opened. Groups include their islands. Month filters select species with records in that month.', '開いた地域の全期間の記録数です。島しょ群は所属する島を含みます。月を選ぶと、その月に記録のある種に絞ります。'],
     mapspNational: ['All public species nationwide, ranked by number of areas with records.', '全国の公開種を、記録のある地域数の順に表示しています。'],
     showAll: ['Show all', 'すべて表示'],
     showFewer: ['Show fewer', '表示を減らす'],
@@ -122,8 +121,8 @@ function startDashboard(root) {
     seeAll: ['See all', '一覧を見る'],
     topRecorded: ['Top recorded species (specimens and sightings)', '記録数の多い種（標本・観察）'],
     topPossible: ['Most likely to be found here', '見つかる可能性が高い種'],
-    japanLeads: ['<b>{n}</b> species are recorded in neighbouring East Asia but not in Japan. <a href="#fd-leads">See the leads</a>.',
-      '近隣の東アジアで記録がありながら日本では未記録の種は<b>{n}</b>種です。<a href="#fd-leads">調査の手がかりを見る</a>。'],
+    japanLeads: ['<b>{n}</b> neighbouring species have no Japanese record in this GBIF snapshot. <a href="#fd-leads">See the leads</a>.',
+      '近隣の東アジアに記録があり、日本のGBIF記録にない種は<b>{n}</b>種です。<a href="#fd-leads">調査の手がかりを見る</a>。'],
     of: ['of', '/'],
     km: ['km', 'km'],
     islands: ['Islands', '島'],
@@ -604,7 +603,14 @@ function startDashboard(root) {
     if (jp && !state.sel) jp.hidden = false;
     if (!state.sel) clearCrumb();
     renderActiveFilters();
-    if (push) { state.box = JAPAN_BOX; drawViews(); if (root.location.hash) pushUrl(root.location.pathname); }
+    if (push) {
+      $('fd-search-input').value = '';
+      state.q = '';
+      state.box = JAPAN_BOX;
+      drawViews();
+      renderMapSpecies();
+      if (root.location.hash) pushUrl(root.location.pathname);
+    }
   }
   // The generic miss takes no key and names nothing: a key that is nowhere published, and
   // a masked one, read exactly the same. A note (data unavailable) replaces the line, never
@@ -696,6 +702,7 @@ function startDashboard(root) {
       drawViews();
       filterChanged();
       announce(n.label);
+      if (narrow()) reveal('fd-name-title');
     });
   }
   // The inspector panel: a species' details (the same body the inline row uses, the month
@@ -893,7 +900,7 @@ function startDashboard(root) {
   // The street redraw is forced so a research-mode recolour reaches it immediately.
   function drawViews() {
     nameLegend(); // the legend follows the map mode on every redraw
-    if (map.draw) map.draw();
+    if (!street.on && map.draw) map.draw();
     if (street.on && root.FungiFieldMap && root.FungiFieldMap.isActive()) root.FungiFieldMap.redraw(true);
   }
   // One tap on a square, from any renderer: first tap previews, second opens (0C flow).
@@ -906,7 +913,12 @@ function startDashboard(root) {
     var tr = tapTransition(tapState, tap);
     tapState = tr.next;
     if (tr.action === 'open') { clearPreview(); selectArea(aid); }
-    else if (tr.action === 'preview') { renderPreview(tap, m); announce($('fd-preview-text').textContent); }
+    else if (tr.action === 'preview') {
+      state.locCell = null;
+      renderPreview(tap, m);
+      drawViews();
+      announce($('fd-preview-text').textContent);
+    }
     else if (tr.action === 'clear') clearPreview();
   }
   // Mesh keys whose square belongs to the selected area (same join rules as the SVG).
@@ -956,16 +968,16 @@ function startDashboard(root) {
 
   function renderKpis(d) {
     var tot = d.totals;
+    $('fd-total').textContent = fmtInt(tot.records) + (lang === 'ja' ? '件' : ' ');
     var k = [
       [fmtInt(tot.records), lang === 'ja' ? '国内の菌類記録' : 'fungus records from Japan'],
       [fmtInt(tot.species), lang === 'ja' ? '記録された種' : 'species recorded'],
       [pct(tot.to_species, tot.records), lang === 'ja' ? '種まで同定済み' : 'identified to species'],
       [pct(tot.georeferenced, tot.records), lang === 'ja' ? '座標付き' : 'have map coordinates'],
-      [fmtInt(d.lead_totals.with_mo), lang === 'ja' ? '近隣国のみで記録（要調査）' : 'leads: never recorded in Japan']
+      [fmtInt(d.lead_totals.with_mo), lang === 'ja' ? 'Mushroom Observerの調査候補' : 'Mushroom Observer leads']
     ];
-    // Never filtered, and labelled so (TASK-013): every tile is a national, all-time figure,
-    // whatever the month and kind chips do to the map and the area tables.
-    $('fd-kpis').innerHTML = '<p class="fd-kpis__scope">' + esc(t('allTimeScope')) + '</p>' + k.map(function (x, i) {
+    // National figures live under the all-time inspector heading.
+    $('fd-kpis').innerHTML = k.map(function (x, i) {
       // The leads tile links to the national leads card (same look, TASK-007).
       var last = i === k.length - 1;
       var tag = last ? 'a class="fd-kpi" href="#fd-leads"' : 'div class="fd-kpi"';
@@ -1073,9 +1085,12 @@ function startDashboard(root) {
             coast += dd + 'Z';
           });
         });
+        var placed = [];
         geo.ref.places.forEach(function (pl) {
           if (pl.at[1] < box.latMin || pl.at[1] > box.latMax || pl.at[0] < box.lonMin || pl.at[0] > box.lonMax) return;
           var lp = project(pl.at[1], pl.at[0], size.width, size.height, box);
+          if (placed.some(function (p) { return Math.abs(p.x - lp.x) < 85 && Math.abs(p.y - lp.y) < 22; })) return;
+          placed.push(lp);
           labels += '<text class="fd-map__lbl" x="' + (lp.x + ox).toFixed(1) + '" y="' + (lp.y + oy).toFixed(1) + '">' +
             esc(lang === 'ja' ? pl.ja : pl.en) + '</text>';
         });
@@ -1103,6 +1118,7 @@ function startDashboard(root) {
       };
       var loc = '';
       if (state.locCell) loc += locRect(state.locCell);
+      else if (tapState && tapState.cell) loc += locRect(parseCellKey(tapState.cell));
       var sqc = state.name && state.name.id === 'square' ? state.name.cell : null;
       if (sqc) loc += locRect(sqc);
       // A 種／属 panel's own squares (TASK-017): the cells its species were recorded in —
@@ -1204,6 +1220,8 @@ function startDashboard(root) {
 
   // The month and kind chips always reflect one shared state.
   function syncFilters() {
+    $('fd-month-select').value = String(state.month);
+    $('fd-kind-select').value = state.kind;
     doc.querySelectorAll('[data-fd-month]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.getAttribute('data-fd-month') === state.month)); });
     doc.querySelectorAll('[data-fd-kind]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-fd-kind') === state.kind)); });
   }
@@ -1234,6 +1252,7 @@ function startDashboard(root) {
     if (!el) return '';
     var chips = activeFilters(state, lang, nameChip());
     var any = chips.some(function (c) { return c.removable; });
+    $('fd-active').hidden = !any;
     el.innerHTML = '<span class="fd-active__label">' + esc(ft('showing', lang)) + '</span>' + chips.map(function (c) {
       if (!c.removable) return '<span class="fd-chip">' + esc(c.label) + '</span>';
       return '<button type="button" class="fd-chip" data-fd-clear="' + esc(c.id) + '" aria-label="' +
@@ -1255,28 +1274,41 @@ function startDashboard(root) {
     // Wrap, don't pass clearArea directly: the click Event would land in keepHash and
     // read as truthy, silently skipping the bare-path push (TASK-007 history fix).
     $('fd-area-back').addEventListener('click', function () { clearArea(); });
-    // One row of chips: months are generated, kinds are static bilingual markup in the include.
-    $('fd-month').innerHTML = '<button type="button" data-fd-month="0">' + (lang === 'ja' ? '全月' : 'All') + '</button>' +
-      MONTHS_EN.map(function (_, i) { return '<button type="button" data-fd-month="' + (i + 1) + '">' + esc(monthName(i + 1, lang)) + '</button>'; }).join('');
-    doc.querySelectorAll('[data-fd-month]').forEach(function (b) {
-      b.addEventListener('click', function () { state.month = +b.getAttribute('data-fd-month'); filterChanged(); });
+    // The initial markup reserves space. Both control sizes share labels and state.
+    ['month', 'kind'].forEach(function (key) {
+      var menu = $('fd-' + key + '-select');
+      function choose(value) {
+        state[key] = key === 'month' ? Number(value) : value;
+        filterChanged();
+      }
+      $('fd-' + key).querySelectorAll('button').forEach(function (b, i) {
+        var value = b.getAttribute('data-fd-' + key);
+        if (i) menu.add(new Option(b.textContent, value));
+        b.addEventListener('click', function () { choose(value); });
+      });
+      menu.addEventListener('change', function () { choose(menu.value); });
     });
-    doc.querySelectorAll('[data-fd-kind]').forEach(function (b) {
-      b.addEventListener('click', function () { state.kind = b.getAttribute('data-fd-kind'); filterChanged(); });
-    });
+    $('fd-view-map').addEventListener('click', function () { reveal('fd-map-title'); });
     var chips = $('fd-active-chips'); // the line's own ✕ and Reset all buttons
     if (chips) chips.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('[data-fd-clear]') : null;
       if (b) clearFilter(b.getAttribute('data-fd-clear'));
     });
     syncFilters();
-    renderActiveFilters(); // always visible: the default line is there before any change
+    renderActiveFilters();
   }
 
   // Selecting from the search box, a tap, a suggestion or a deep link: the validated index
   // row fits the camera immediately; detail only fills the tables and never moves the camera
   // afterwards. source feeds historyAction: user selections push, the initial deep link
   // replaces, a popstate reroute writes nothing.
+  function reveal(id) {
+    var heading = $(id);
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+  function narrow() { return root.matchMedia('(max-width: 1023px)').matches; }
+
   function selectArea(id, source) {
     if (!state.index) return;
     var row = findArea(id);
@@ -1297,6 +1329,7 @@ function startDashboard(root) {
     var act = historyAction(source);
     if (act) pushUrl('#area-' + row.id, act + 'State');
     loadDetail(row, token, false);
+    if (narrow() && (!source || source === 'suggestion')) reveal('fd-area-title');
   }
 
   // Breadcrumb + context line: the selected area's name and headline counts are
@@ -1384,6 +1417,9 @@ function startDashboard(root) {
     var jp = $('fd-japan');
     if (jp) jp.hidden = false;
     clearCrumb();
+    $('fd-search-input').value = '';
+    state.q = '';
+    renderMapSpecies();
     showRetry(false);
     areaMsg(null);
     clearPreview();
@@ -1412,7 +1448,7 @@ function startDashboard(root) {
   // evicts, so reading it here made the list shrink once a 6th area loaded. No new
   // fetches; the species index/genus files stay untouched.
   function loadedAreaSpecies() {
-    return Object.keys(state.seenAreas).map(function (id) { return state.seenAreas[id]; });
+    return disjointAreaIds(Object.keys(state.seenAreas), state.index && state.index.areas).map(function (id) { return state.seenAreas[id]; });
   }
   function renderMapSpecies() {
     var box = $('fd-mapspecies');
@@ -1430,7 +1466,7 @@ function startDashboard(root) {
     // progress: say so (PR #80 review). ensureSummary() retries an absent one after its TTL.
     var failed = names.status === 'absent' || names.status === 'mismatch';
     var nEl = $('fd-mapsp-n');
-    if (nEl) nEl.textContent = national ? fmtInt(rows.length) : unfiltered ? (failed ? '' : '…') : fmtInt(rows.length);
+    if (nEl) nEl.textContent = national || !unfiltered ? fmtInt(rows.length) : '';
     var note = $('fd-mapsp-note');
     if (note) {
       note.hidden = false;
@@ -1465,29 +1501,17 @@ function startDashboard(root) {
     }
   }
 
-  // The header's totals are never filtered (TASK-013). Built fresh on every render: a filter
-  // change re-renders the header, and appending would repeat the matching count.
-  function areaMeta(sel) {
-    var tot = sel.detail ? sel.detail.totals : { records: sel.row.records, species: sel.row.species };
-    var meta = [fmtInt(tot.records) + ' ' + t('records'), fmtInt(tot.species) + ' ' + t('species')];
-    if (sel.detail) {
-      if (tot.squares) meta.push(fmtInt(tot.squares) + ' ' + t('squares'));
-      if (tot.by_name) meta.push(fmtInt(tot.by_name) + ' ' + t('byName'));
-      if (tot.unresolved) meta.push(fmtInt(tot.unresolved) + ' ' + t('unresolved'));
-    }
-    return meta;
-  }
-
   // Header from the index row (or the detail once it lands); tables only with valid detail.
   function renderSelection() {
     var sel = state.sel;
     if (!sel) return;
     var src = sel.detail || sel.row;
     $('fd-area-title').textContent = lang === 'ja' ? src.name_ja : src.name_en;
-    $('fd-area-meta').textContent = areaMeta(sel).join(' · ');
     if (sel.detail) return renderArea();
+    $('fd-area-meta').textContent = areaMeta(sel, t).join(' · ');
     var ph = '<tbody><tr><td class="fd-empty">' + esc(sel.failed ? t('areaError') : t('loadingArea')) + '</td></tr></tbody>';
     $('fd-area-months').innerHTML = '';
+    $('fd-month-values').textContent = '';
     $('fd-area-note').hidden = true;
     $('fd-area-count').textContent = '';
     $('fd-poss-count').textContent = '';
@@ -1565,6 +1589,9 @@ function startDashboard(root) {
     syncFilters();
     // The area months bar is not split by kind in the data: under a kind chip it is still
     // every fungus's year, so it says so (TASK-013).
+    $('fd-month-values').innerHTML = a.months.map(function (v, i) {
+      return '<div><dt>' + esc(monthName(i + 1, lang)) + '</dt><dd>' + fmtInt(v) + '</dd></div>';
+    }).join('');
     var mmax = Math.max.apply(null, a.months);
     $('fd-area-months').innerHTML = (state.kind !== 'all' ? '<span class="fd-months__scope">' + esc(ft('allFungi', lang)) + '</span>' : '') + a.months.map(function (v, i) {
       return '<div class="fd-mbar' + (state.month === i + 1 ? ' is-on' : '') + '" title="' + fmtInt(v) + ' ' + esc(t('records')) + '"><span style="height:' +
@@ -1577,8 +1604,8 @@ function startDashboard(root) {
     renderOverview(list, poss);
     // Under a filter the header totals stay unfiltered (TASK-013) and also say how many
     // species match, from the same filtered rows the Recorded tab lists.
-    if (mapMode(state.month, state.kind) === 'estimate')
-      $('fd-area-meta').textContent = areaMeta(state.sel).concat(t('matching').replace('{n}', fmtInt(list.length))).join(' · ');
+    var matches = mapMode(state.month, state.kind) === 'estimate' ? list.length : null;
+    $('fd-area-meta').textContent = areaMeta(state.sel, t, matches).join(' · ');
 
     // Recorded: two-line rows — name over a muted `family · evidence` (· member islands
     // for groups). The Where column waits for a governed habitat field: hidden while the
@@ -1650,16 +1677,10 @@ function startDashboard(root) {
   }
 
   function renderLeads(d) {
-    var head = lang === 'ja'
-      ? ['種', '科', '近隣国の記録', 'MOの記録', '次の確認']
-      : ['Species', 'Family', 'Nearby records', 'MO records', 'What to check'];
-    var body = d.leads.map(function (l) {
-      var url = gbifTaxonUrl(l[5], l[6], l[0]);
-      return '<tr><td><a href="' + url + '" target="_blank" rel="noopener"><i>' + esc(l[0]) + '</i></a></td><td>' + esc(l[1] || '') +
-        '</td><td class="num">' + fmtInt(l[2]) + '</td><td class="num">' + fmtInt(l[3]) + '</td><td>' + esc(triage(l[4], lang)) + '</td></tr>';
-    }).join('');
-    // #fd-leads moved to the card (the KPI tile anchors to it); the table carries -table.
-    $('fd-leads-table').innerHTML = '<thead><tr>' + head.map(function (h, i) { return '<th' + (i === 2 || i === 3 ? ' class="num"' : '') + '>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody>';
+    var rows = leadRows(d.leads, lang);
+    $('fd-lead-shown').textContent = fmtInt(d.leads.length);
+    $('fd-leads-mobile').innerHTML = rows.mobile;
+    $('fd-leads-table').innerHTML = rows.table;
     $('fd-lead-total').textContent = fmtInt(leadsTotal(d.lead_totals));
     $('fd-lead-mo').textContent = fmtInt(d.lead_totals.with_mo);
     $('fd-lead-unres').textContent = fmtInt(d.lead_totals.with_unresolved_jp_genus);
@@ -1692,7 +1713,7 @@ function startDashboard(root) {
     renderSources(d);
     var lb = $('fd-locate');
     if (lb) lb.disabled = false; // locating needs only the rendered map
-    if (!street.auto) { street.auto = true; enterStreet(); } // street is the default map
+    startInteractiveMap();
     doc.querySelector('.fd').classList.add('is-ready');
   }
 
@@ -1721,8 +1742,12 @@ function startDashboard(root) {
   }
   /* ---- end locate */
 
-  /* ---- street map wiring (Phase 2). Leaflet, its stylesheet, the GSI Pale tiles and the
-     adapter itself load only from this button press; the SVG stays first paint + fallback */
+  // The local coastline is the first interactive layer. Only use GSI at
+  // national zoom if the independent reference file could not be loaded.
+  function startInteractiveMap() {
+    if (!state.d || geo.status === 'loading' || geo.status === 'idle') return;
+    if (!street.auto) { street.auto = true; enterStreet(); }
+  }
   function streetEvent(kind) {
     if (kind === 'ready') { announce(t('streetReady')); return; }
     if (kind === 'fail') {
@@ -1739,19 +1764,19 @@ function startDashboard(root) {
   function streetCtx() {
     return {
       container: $('fd-map-street'),
+      geography: geo.ref, lang: lang,
       shared: { unpublishedCells, meshKey, cellEdges, bucket, boundaryRings }, latestOnly: latestOnly,
       box: function () { return state.box; },
       mesh: function () { return state.d ? state.d.mesh : []; },
       tapAt: tapAt, selectedKeys: selectedKeys,
       nameOutlines: function () { return state.nout; }, // a 種／属 panel's solid, dashed and square sets (TASK-014/017)
-      locCell: function () { return state.locCell; },
+      locCell: function () { return state.locCell || (tapState && tapState.cell ? { key: tapState.cell } : null); },
       squareCell: function () { return state.name && state.name.id === 'square' ? state.name.cell : null; }, // a square panel's own square (TASK-017)
       researchView: function () { return state.rview; }, // street cells recolour with research
       onEvent: streetEvent
     };
   }
-  // The street map IS the default map (no toggle): Leaflet + GSI Pale enter once the
-  // mesh has rendered. The SVG underneath remains the offline/blocked-tiles fallback.
+  // The SVG remains available if Leaflet or detailed tiles fail.
   function enterStreet() {
     var tipEl = doc.querySelector('.fd-map .fd-map__tip');
     if (tipEl) tipEl.hidden = true; // the hidden SVG keeps no stale tooltip
@@ -1854,19 +1879,22 @@ function startDashboard(root) {
         geo.places = res.ok ? res.data.places : [];
         geo.ref = res.ok ? res.data : null;
         if (search.refresh) search.refresh();
-        if (map.draw) map.draw(); // the coast layer belongs to the default view now
+        if (map.draw) map.draw();
       })
       .catch(function () {
         geo.status = 'absent';
         geo.places = [];
         if (search.refresh) search.refresh();
-      });
+      }).then(startInteractiveMap);
   }
   function wireSearch() {
     var box = $('fd-search'), input = $('fd-search-input'), results = $('fd-search-results');
     if (!box || !input || !results) return;
     var noteEl = $('fd-search-note');
-    function note(msg) { if (noteEl) { noteEl.hidden = !msg; noteEl.textContent = msg || ''; } }
+    function note(msg) {
+      $('fd-protection').hidden = msg !== t('masking');
+      if (noteEl) { noteEl.hidden = !msg; noteEl.textContent = msg || ''; }
+    }
     var options = []; // [{el, pick}] in DOM order; focus never leaves the input (APG combobox)
     var active = -1;
     var seq = 0;      // unique ids for aria-activedescendant / aria-labelledby
@@ -1895,13 +1923,23 @@ function startDashboard(root) {
       countTimer = setTimeout(function () { announce(fmtInt(n) + ' ' + t('searchCount')); }, 600);
     }
     function centreOn(p) {
+      if (state.sel || state.name) clearArea();
+      setCrumb(null, lang === 'ja' ? p.ja : p.en);
       state.box = zoomBox([p.at[1], p.at[1], p.at[0], p.at[0]]); // camera only, no selection
       clearPreview();
       drawViews();
       announce(t('searchCentred') + ' ' + (lang === 'ja' ? p.ja : p.en));
     }
     // A picked option navigates; it is not a filter, so the disclosure resets.
-    function finish(label) { input.value = label; clearPopup(); avail(); state.q = ''; renderMapSpecies(); search.live = false; }
+    function finish(label) {
+      input.value = label;
+      clearPopup();
+      avail();
+      state.q = '';
+      renderMapSpecies();
+      search.live = false;
+      if (narrow()) reveal(state.name ? 'fd-name-title' : state.sel ? 'fd-area-title' : 'fd-map-title');
+    }
     function groupEl(title) {
       var li = doc.createElement('li');
       li.setAttribute('role', 'group');
@@ -1980,7 +2018,7 @@ function startDashboard(root) {
     }
     function run() {
       clearPopup();
-      note('');   // PR #61 review: a stale "No matches." must not survive into new results
+      avail(); // replace any stale no-match note before filling new results
       var q = input.value.trim();
       state.q = q; // the species-on-map list shares this filter (spec item 9)
       renderMapSpecies();
@@ -2018,7 +2056,7 @@ function startDashboard(root) {
     search.refresh = function () { avail(); if (search.live && (!results.hidden || doc.activeElement === input)) run(); };
     input.addEventListener('focus', function () { search.live = true; if (input.disabled || !results.hidden) return; run(); });
     input.addEventListener('input', function () { search.live = true; run(); });
-    input.addEventListener('blur', function () { clearPopup(); }); // Tab leaves: the popup goes with the focus
+    input.addEventListener('blur', function () { clearPopup(); avail(); }); // Tab leaves: the popup goes with the focus
     input.addEventListener('keydown', function (e) {
       if (e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -2043,7 +2081,7 @@ function startDashboard(root) {
       }
     });
     function pickOption(i) { options[i].pick(); }
-    box.hidden = false;
+    input.disabled = false;
     avail();
   }
   /* ---- end research + search */
@@ -2126,14 +2164,20 @@ function startDashboard(root) {
   // fires no popstate or hashchange, so the router's guard against the duplicate event (below)
   // must hear of each one here — otherwise a visitor who closes a panel or area and goes Back
   // onto the href it had is ignored (found in the browser, TASK-014).
+  function syncLanguageLink() {
+    var link = doc.querySelector('[data-lang-switch]');
+    var h = root.location.hash;
+    if (link) link.hash = parseSpeciesHash(h) || parseAreaHash(h) ? h : '';
+  }
   function pushUrl(url, how) {
-    try { root.history[how || 'pushState'](null, '', url); lastRoute = root.location.href; } catch (e) { /* ignore */ }
+    try { root.history[how || 'pushState'](null, '', url); lastRoute = root.location.href; syncLanguageLink(); } catch (e) { /* ignore */ }
   }
   function routeFromLocation() {
     // PR #60 review: Back/Forward between same-document entries fires popstate AND
     // hashchange; route once — the second event sees the same location
     if (root.location.href === lastRoute) return;
     lastRoute = root.location.href;
+    syncLanguageLink();
     var h = root.location.hash;
     if (parseSpeciesHash(h)) { trySpeciesHash(); return; }
     speciesTriedKey = null; // a later return to the same species hash re-attempts it
@@ -2176,6 +2220,7 @@ function startDashboard(root) {
       var b = e.target && e.target.closest ? e.target.closest('[data-goto]') : null;
       if (b) setTab(b.getAttribute('data-goto'), false);
     });
+    syncLanguageLink();
     root.addEventListener('popstate', routeFromLocation);
     root.addEventListener('hashchange', routeFromLocation);
     doc.addEventListener('keydown', function (e) {
@@ -2184,7 +2229,7 @@ function startDashboard(root) {
       if (state.name) { closeName(true); return; } // a 種／属 panel, before the preview and the area
       var pv = $('fd-preview');
       if (pv && !pv.hidden) { clearPreview(); return; }
-      if (state.sel) clearArea();
+      if (state.sel || state.box !== JAPAN_BOX) clearArea();
     });
     // Species toggles (TASK-010): the tables rebuild their rows on every filter change,
     // so clicks delegate from the persistent <table> elements to whichever row shows.
@@ -2215,7 +2260,7 @@ function startDashboard(root) {
     src = el.getAttribute('data-src');
     base = src.slice(0, src.lastIndexOf('/') + 1);
     loadBoot(false);
-    ensureGeo(); // coast + place labels are part of the default view (31 KB gzip, §8 budget)
+    ensureGeo(); // local coastline and place labels
     // mesh-research.json is not requested at boot (TASK-014): the first non-default filter
     // and the first genus pick load it.
   }

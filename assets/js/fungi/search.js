@@ -319,7 +319,11 @@ function searchAll(query, src, limit) {
   var areas = areaMatches(src.areas, query);
   if (areas.length) groups.push(cut('areas', areas));
   var places = searchPlaces(src.places, query, Infinity);
-  if (places.length) groups.push(cut('places', places));
+  if (places.length) {
+    // An exact city match takes precedence over a tile prefixed with a prefecture.
+    if (places[0].rank === 0 && !places[0].place.area_id) groups.unshift(cut('places', places));
+    else groups.push(cut('places', places));
+  }
   var names = src.names ? searchNames(src.names.rows, query, Infinity, src.names.extra, src.names.ja) : null;
   if (names) {
     // A one-word query that is a genus name wants the genus: its panel goes first, above
@@ -333,33 +337,42 @@ function searchAll(query, src, limit) {
   }
   return groups;
 }
-// ---- "Species on the map" disclosure (TASK-011, spec item 9; national path TASK-018).
-// Unfiltered, the list ranks the nation from species/summary.json (see
-// summarySpeciesRank below); filtered, it accrues from the area files the page has
-// opened this visit — `areas` is a list of species arrays, one per opened area; rows
-// merge by name, count how many of those areas record the species and sum records.
-// Month and kind semantics match filterSpecies (a species counts in an area only if it
-// fruits there that month; 0 = all months, and 'all' = every kind), and `query` folds
-// like the search box so the combobox filters this list too.
+// A group already includes the counts of its islands. Published groups are
+// nested or disjoint. Prefer the widest scope in either visit order.
+function disjointAreaIds(ids, areas) {
+  var members = new Map((areas || []).map(a => [a.id, a.members || [a.id]]));
+  var scope = id => members.get(id) || [id];
+  var covered = new Set();
+  return ids.slice().sort((a, b) => scope(b).length - scope(a).length || a.localeCompare(b))
+    .filter(id => {
+      var keys = scope(id);
+      if (keys.some(key => covered.has(key))) return false;
+      keys.forEach(key => covered.add(key));
+      return true;
+    });
+}
+
+// A month qualifies a species in an area. Counts remain all-time, as in
+// the Recorded tab. Match the group builder's (name, COL, legacy) identity.
 function mapSpeciesRank(areas, month, query, kind) {
   var needle = foldQuery(query);
-  var byName = {};
+  var byTaxon = new Map();
   (areas || []).forEach(function (species) {
-    var seen = {};
+    var seen = new Set();
     (species || []).forEach(function (s) {
-      if (!s || !s.n || seen[s.n]) return;
+      if (!s || !s.n) return;
       if (kind && kind !== 'all' && s.k !== kind) return;
       if (month && !(s.m && s.m[month - 1] > 0)) return;
-      seen[s.n] = true;
-      var row = byName[s.n] || (byName[s.n] = { n: s.n, c: s.c || undefined, lk: s.lk || undefined, areas: 0, r: 0 });
-      // keep a key only while every contributor agrees — a homonym under another key links by name
-      if (row.c !== (s.c || undefined)) row.c = undefined;
-      if (row.lk !== (s.lk || undefined)) row.lk = undefined;
+      var key = JSON.stringify([s.n, s.c, s.lk]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!byTaxon.has(key)) byTaxon.set(key, { n: s.n, c: s.c || undefined, lk: s.lk || undefined, areas: 0, r: 0 });
+      var row = byTaxon.get(key);
       row.areas += 1;
       row.r += s.r || 0;
     });
   });
-  return Object.keys(byName).map(function (k) { return byName[k]; })
+  return Array.from(byTaxon.values())
     .filter(function (row) { return !needle || foldQuery(row.n).indexOf(needle) >= 0; })
     .sort(function (a, b) { return b.areas - a.areas || b.r - a.r || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
 }
@@ -377,7 +390,7 @@ function summarySpeciesRank(rows, query) {
 }
 
 export {
-  editWithin1, extraWords, familyGenera, foldName, foldQuery, genusFileSlug, hasRecords,
+  disjointAreaIds, editWithin1, extraWords, familyGenera, foldName, foldQuery, genusFileSlug, hasRecords,
   isLatinQuery, mapSpeciesRank, nameFold, nameRowIdx, noMatchKind, searchAll, searchNames,
   searchPlaces, speciesByKey, suggestGroups, summarySpeciesRank,
 };

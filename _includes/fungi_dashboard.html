@@ -4,15 +4,15 @@
   which the ShroomHunt repo regenerates and sends here as a pull request. Do not hand-edit the data.
 {%- endcomment -%}
 {%- assign ja = false -%}{%- if page.lang == 'ja' -%}{%- assign ja = true -%}{%- endif -%}
-<link rel="stylesheet" href="{{ '/assets/css/fungi-dashboard.css' | relative_url }}?v=2026-12-02-1">
+{%- assign dashboard_release = '?v=2026-12-15-1' -%}
+<link rel="stylesheet" href="{{ '/assets/css/fungi-dashboard.css' | relative_url }}{{ dashboard_release }}">
 <section class="fd" data-src="{{ '/assets/data/shroomhunt/dashboard.json' | relative_url }}">
   <header class="fd-head">
-    <p class="fd-kicker">{% if ja %}日本の菌類フィールドアプリ{% else %}Japan fungi field app{% endif %}</p>
     <h1 class="fd-title">Shroom Hunter<span class="fd-title__ja" lang="ja">シュルームハンター</span></h1>
-    <p class="fd-lede">{% if ja %}GBIFに集約された日本の菌類記録を集計し、近隣国でのみ記録された種を調査の手がかりとして表示します。{% else %}Every fungus record for Japan held by GBIF, plus species recorded next door but never here.{% endif %}</p>
+    <p class="fd-lede">{% if ja %}日本の菌類の記録<span id="fd-total"></span>を地域や種で検索{% else %}<span id="fd-total"></span>fungus records across Japan.{% endif %}</p>
+    <a class="fd-lead-link" href="#fd-leads">{% if ja %}調査の手がかり{% else %}Research leads{% endif %} ↓</a>
     <p class="fd-status" id="fd-status" hidden></p>
     <p class="fd-sr" id="fd-live" role="status" aria-live="polite"></p>
-    <div class="fd-kpis" id="fd-kpis"></div>
   </header>
 
   {%- comment -%} Workspace (TASK-007): one toolbar above both columns — sticky map left,
@@ -25,11 +25,15 @@
         since TASK-014, every published species and genus name (species/summary.json).
         Focus with an empty query shows the former dropdown's contents as suggestions;
         APG combobox pattern (aria-activedescendant over the listbox). {%- endcomment -%}
-      <div class="fd-search" id="fd-search" hidden>
+      <div class="fd-search" id="fd-search">
         <label class="fd-sr" for="fd-search-input">{% if ja %}島・地名・学名・和名で検索{% else %}Search islands, places, scientific or Japanese names{% endif %}</label>
-        <input type="search" id="fd-search-input" role="combobox" aria-controls="fd-search-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="{% if ja %}島・地名・学名・和名で検索{% else %}Search islands, places, scientific or Japanese names{% endif %}">
+        <input type="search" disabled id="fd-search-input" role="combobox" aria-controls="fd-search-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="{% if ja %}地名・学名・和名で検索{% else %}Search a place or species{% endif %}">
         <ul class="fd-search__results" id="fd-search-results" role="listbox" aria-label="{% if ja %}検索結果{% else %}Search results{% endif %}" hidden></ul>
-        <p class="fd-note fd-search__note" id="fd-search-note" hidden></p>
+        <div class="fd-search__hint"><span id="fd-search-note">{% if ja %}保護対象種は非表示です。{% else %}Sensitive species are hidden.{% endif %}</span>
+          <details id="fd-protection"><summary>{% if ja %}理由{% else %}Why?{% endif %}</summary>
+            <p>{% if ja %}乱獲を防ぐため、レッドリスト掲載種と商用採集の対象種は検索や地図から除外しています。属名では検索できます。{% else %}To prevent over-collection, search and maps omit species on Red Lists or commercial collection lists. You can still search their genera.{% endif %}</p>
+          </details>
+        </div>
       </div>
       {%- comment -%} Navigation: breadcrumb (up one level) + the selected area's headline
         as page-level context, not text buried in a dropdown. {%- endcomment -%}
@@ -42,16 +46,26 @@
       </div>
       <p class="fd-context" id="fd-context" hidden></p>
       <div class="fd-mapbar">
-        <button type="button" class="fd-btn" id="fd-locate" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3"/><path d="M8 .5v3M8 12.5v3M.5 8h3M12.5 8h3"/></svg><span>{% if ja %}現在地を表示{% else %}Locate me{% endif %}</span></button>
-        <p class="fd-status" id="fd-area-msg" hidden></p>
-        <button type="button" class="fd-btn" id="fd-area-retry" hidden>{% if ja %}再試行{% else %}Retry{% endif %}</button>
+        <button type="button" class="fd-btn" id="fd-locate" aria-label="{% if ja %}現在地を表示{% else %}Locate me{% endif %}" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3"/><path d="M8 .5v3M8 12.5v3M.5 8h3M12.5 8h3"/></svg><span>{% if ja %}現在地を表示{% else %}Locate me{% endif %}</span></button>
       </div>
+      <p class="fd-status" id="fd-area-msg" hidden></p>
+      <button type="button" class="fd-btn" id="fd-area-retry" hidden>{% if ja %}再試行{% else %}Retry{% endif %}</button>
       {%- comment -%} One map rule (TASK-013): the month and kind chips always drive the map.
         All months + All fungi shows all-time records; anything else shows the published
         estimate for that month × kind. No chip is ever disabled: a combination whose slice
         is withheld stays selectable and the map says so. {%- endcomment -%}
       <div class="fd-filters" id="fd-filters">
-        <div class="fd-seg fd-seg--months" id="fd-month" role="group" aria-label="{% if ja %}月{% else %}Month{% endif %}"></div>
+        <select id="fd-month-select" aria-label="{% if ja %}月{% else %}Month{% endif %}">
+          <option value="0">{% if ja %}全月{% else %}All months{% endif %}</option>
+        </select>
+        <select id="fd-kind-select" aria-label="{% if ja %}菌類の種類{% else %}Kind of fungus{% endif %}">
+          <option value="all">{% if ja %}すべての菌類{% else %}All fungi{% endif %}</option>
+        </select>
+        <div class="fd-seg fd-seg--months" id="fd-month" role="group" aria-label="{% if ja %}月{% else %}Month{% endif %}">
+          <button type="button" data-fd-month="0" aria-pressed="true">{% if ja %}全月{% else %}All{% endif %}</button>
+          {% assign months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec" | split: " " %}
+          {% for month in months %}<button type="button" data-fd-month="{{ forloop.index }}" aria-pressed="false">{% if ja %}{{ forloop.index }}月{% else %}{{ month }}{% endif %}</button>{% endfor %}
+        </div>
         <div class="fd-seg" id="fd-kind" role="group" aria-label="{% if ja %}菌類の種類{% else %}Kind of fungus{% endif %}">
           <button type="button" data-fd-kind="all" aria-pressed="true">{% if ja %}すべて{% else %}All{% endif %}</button>
           <button type="button" data-fd-kind="m" aria-pressed="false">{% if ja %}きのこ類{% else %}Mushrooms &amp; visible fungi{% endif %}</button>
@@ -62,20 +76,18 @@
     </div>
     <div class="fd-mapcol">
       <figure class="fd-card fd-card--map">
-        <h2>{% if ja %}記録の分布（約10km四方ごと）{% else %}Where fungi have been recorded (about 10 km squares){% endif %}</h2>
-        {%- comment -%} "表示中" (TASK-013): what the map below is showing, always visible and
-          inside the sticky card, so it never scrolls away from the map. Filled by JS from
-          activeFilters(): the label, then month · kind · measure, a ✕ on every removable chip,
-          one Reset all — one wrapping row, so the label packs with the chips on narrow
-          screens. The same line carries the estimate status (loading / unavailable / withheld). {%- endcomment -%}
-        <div class="fd-active" id="fd-active">
+        <div class="fd-map-heading">
+          <h2 id="fd-map-title" tabindex="-1">{% if ja %}区画ごとの記録数{% else %}Records per square{% endif %}</h2>
+          <span>{% if ja %}約10 km四方{% else %}~10 km grid{% endif %}</span>
+        </div>
+        <div class="fd-active" id="fd-active" hidden>
           <div class="fd-active__chips" id="fd-active-chips"></div>
           <p class="fd-note fd-active__note" id="fd-research-note" hidden></p>
         </div>
-        <div class="fd-map" id="fd-map"><svg role="img" aria-label="{% if ja %}日本の菌類記録の分布図{% else %}Map of fungus records across Japan{% endif %}"></svg><div class="fd-map__tip" hidden></div><div class="fd-map__street" id="fd-map-street" role="region" aria-label="{% if ja %}詳細地図（地理院タイル）{% else %}Street map (GSI tiles){% endif %}" hidden></div>
-          {%- comment -%} Legend lives on the map (bottom-left, both renderers) so the encoding
-            is readable without scrolling past it; it stays plain text for assistive tech. {%- endcomment -%}
-          <div class="fd-legend fd-legend--onmap" id="fd-legend-all">
+        <div class="fd-map" id="fd-map"><svg role="img" aria-label="{% if ja %}日本の菌類記録の分布図{% else %}Map of fungus records across Japan{% endif %}"></svg><div class="fd-map__tip" hidden></div><div class="fd-map__street" id="fd-map-street" role="region" aria-label="{% if ja %}日本の菌類分布インタラクティブ地図{% else %}Interactive map of fungi in Japan{% endif %}" hidden></div>
+        </div>
+        <div class="fd-key">
+          <div class="fd-legend" id="fd-legend-all">
             <span class="fd-legend__title">{% if ja %}区画あたりの記録数{% else %}Records per square{% endif %}</span>
             <span class="fd-legend__item"><i class="fd-map__b0" aria-hidden="true"></i>1–9</span>
             <span class="fd-legend__item"><i class="fd-map__b1" aria-hidden="true"></i>10–99</span>
@@ -98,7 +110,7 @@
           {%- comment -%} The estimate legend has its own ramp (--fd-e0..4, amber mixed from
             tokens): the all-time ramp's colours must not mean one thing here and another
             there. Hatched = records overall, but no public estimate for this filter. {%- endcomment -%}
-          <div class="fd-legend fd-legend--onmap" id="fd-legend-estimate" hidden>
+          <div class="fd-legend" id="fd-legend-estimate" hidden>
             <span class="fd-legend__title fd-legend__title--long">{% if ja %}推定記録数（10件以上・3回以上の調査がある区画のみ）{% else %}Estimated records (squares with ≥10 records from ≥3 events only){% endif %}</span>
             <span class="fd-legend__item"><i class="fd-map__e0" aria-hidden="true"></i>10–24</span>
             <span class="fd-legend__item"><i class="fd-map__e1" aria-hidden="true"></i>25–49</span>
@@ -121,12 +133,12 @@
           accrues from the area files the visitor opens, so a cold filtered page shows
           the empty note until an area loads. Native <details>: it opens without
           JavaScript; the list itself renders via JS. {%- endcomment -%}
-        <figcaption class="fd-mapcap">{% if ja %}マスまたは島を選ぶと、その地域の記録と近隣で見つかる可能性のある種が表示されます。{% else %}Select a square or island to see what's recorded there and what could be found nearby.{% endif %}</figcaption>
+        <figcaption class="fd-mapcap">{% if ja %}区画をタップで概要、もう一度タップで地域の詳細を表示します。{% else %}Tap a square to preview it. Tap again for area details.{% endif %}</figcaption>
         {%- comment -%} TASK-018: unfiltered reads the published national ranking; a
           filtered list stays session-scoped (areas opened this visit) until per-slice
           species bundles ship. {%- endcomment -%}
         <details class="fd-mapspecies" id="fd-mapspecies" hidden>
-          <summary>{% if ja %}地図上の種（<span id="fd-mapsp-n">0</span>）{% else %}Species on the map (<span id="fd-mapsp-n">0</span>){% endif %}</summary>
+          <summary>{% if ja %}記録された種を見る<span id="fd-mapsp-n"></span>{% else %}Browse recorded species<span id="fd-mapsp-n"></span>{% endif %}</summary>
           <p class="fd-note" id="fd-mapsp-note">{% if ja %}地図のマスや島を開くと、ここに種が一覧表示されます。{% else %}Open a square or island on the map to list its species here.{% endif %}</p>
           <ul class="fd-ovlist fd-mapsp__list" id="fd-mapsp-list"></ul>
           <button type="button" class="fd-btn fd-more" id="fd-mapsp-more" aria-label="{% if ja %}さらに表示{% else %}Show more{% endif %}" hidden></button>
@@ -135,8 +147,10 @@
       </figure>
     </div>
     <aside class="fd-card fd-inspector">
+      <button class="fd-view-map" id="fd-view-map" type="button">↑ {% if ja %}地図を表示{% else %}View map{% endif %}</button>
       <div class="fd-japan" id="fd-japan">
         <h2 class="fd-inspector__title">{% if ja %}日本全体・全期間{% else %}All of Japan, all time{% endif %}</h2>
+        <div class="fd-kpis" id="fd-kpis"></div>
         <h3 class="fd-area__h">{% if ja %}島しょ群{% else %}Island groups{% endif %}</h3>
         <div class="fd-seg" id="fd-japan-groups"></div>
         <h3 class="fd-area__h">{% if ja %}属止まりの記録が多い属{% else %}Genera with the most unidentified records{% endif %}</h3>
@@ -150,11 +164,15 @@
       <section class="fd-area" id="fd-area" hidden>
         <header class="fd-area__head">
           <div>
-            <h2 class="fd-area__title" id="fd-area-title"></h2>
+            <h2 class="fd-area__title" id="fd-area-title" tabindex="-1"></h2>
             <p class="fd-area__meta" id="fd-area-meta"></p>
             <p class="fd-area__note" id="fd-area-note" hidden></p>
           </div>
           <div class="fd-months" id="fd-area-months" aria-hidden="true"></div>
+          <details class="fd-month-detail">
+            <summary>{% if ja %}月別の記録数（全菌類）{% else %}Monthly counts · all fungi{% endif %}</summary>
+            <dl id="fd-month-values"></dl>
+          </details>
         </header>
         {%- comment -%} Tabs persist across area changes (state only, never in the URL —
           that space is reserved for #species-<key>). Roving tabindex + arrow keys. {%- endcomment -%}
@@ -190,7 +208,7 @@
       <section class="fd-name" id="fd-name" hidden>
         <header class="fd-area__head">
           <div>
-            <h2 class="fd-area__title" id="fd-name-title"></h2>
+            <h2 class="fd-area__title" id="fd-name-title" tabindex="-1"></h2>
             <p class="fd-area__meta" id="fd-name-meta"></p>
           </div>
         </header>
@@ -203,10 +221,11 @@
     <h2 class="fd-national__title">{% if ja %}日本での同定の機会{% else %}Identification Opportunities in Japan{% endif %}</h2>
     <div class="fd-national__grid">
       <section class="fd-card fd-leads" id="fd-leads">
-        <h2>{% if ja %}調査の手がかり：近隣国で記録、日本では未記録{% else %}Leads: not yet found in Japan{% endif %}</h2>
-        <p>{% if ja %}中国（東経100度以東）、朝鮮半島、台湾、ロシア極東で記録された<b id="fd-lead-total"></b>種がGBIFの日本の記録にありません。うちMushroom Observerにも写真記録がある目立つ菌類が<b id="fd-lead-mo"></b>種、そのうち<b id="fd-lead-unres"></b>種は同じ属の属止まり標本が国内にあり、まずそれを再確認するのが近道です。{% else %}<b id="fd-lead-total"></b> species recorded in eastern China, Korea, Taiwan or the Russian Far East have no Japanese record in GBIF. <b id="fd-lead-mo"></b> of them are conspicuous enough to appear on Mushroom Observer, and for <b id="fd-lead-unres"></b> of those, Japan already holds same-genus specimens never identified to species: the cheapest place to start.{% endif %}</p>
+        <h2>{% if ja %}近隣国に記録があり、日本のGBIF記録にない種{% else %}Leads with no Japanese record in this GBIF snapshot{% endif %}</h2>
+        <p>{% if ja %}近隣の東アジアで記録された<b id="fd-lead-total"></b>種のうち、<b id="fd-lead-mo"></b>種はMushroom Observerにも記録があります。そのうち<b id="fd-lead-unres"></b>種は国内に同属の属止まりの標本記録があります。{% else %}Of <b id="fd-lead-total"></b> candidates recorded in neighbouring East Asia, <b id="fd-lead-mo"></b> also have Mushroom Observer records. For <b id="fd-lead-unres"></b> of these, Japan has specimen records identified only to the same genus.{% endif %}</p>
+        <p class="fd-lead-caption">{% if ja %}Mushroom Observer（MO）に記録がある種のうち近隣国の記録数が多い上位<span id="fd-lead-shown"></span>種を表示。{% else %}Showing the top <span id="fd-lead-shown"></span> candidates with Mushroom Observer (MO) records, ranked by nearby records.{% endif %}</p>
         <p class="fd-note">{% if ja %}各行は「発見」ではなく確認待ちの手がかりです。名前の違い、未調査、真の不在のいずれかで、判定には専門家と証拠標本が必要です。{% else %}Each row is a lead, not a discovery: it is a naming mismatch, an under-recorded species, or a true absence. Telling them apart takes a specialist and a voucher specimen.{% endif %}</p>
-        <div class="fd-scroll"><table class="fd-table" id="fd-leads-table"></table></div>
+        <div class="fd-scroll"><table class="fd-table" id="fd-leads-table"></table><ul id="fd-leads-mobile"></ul></div>
       </section>
       <div class="fd-card fd-hide">
         <h2>{% if ja %}未知の種が潜む場所{% else %}Where species may hide{% endif %}</h2>
@@ -285,4 +304,16 @@
   </section>
   <noscript><p>{% if ja %}このダッシュボードの表示にはJavaScriptが必要です。{% else %}This dashboard needs JavaScript to draw its charts.{% endif %}</p></noscript>
 </section>
-<script type="module" src="{{ '/assets/js/fungi-dashboard.js' | relative_url }}"></script>
+{% comment %}Version nested imports too. A cached helper may lack exports the new controller needs.{% endcomment %}
+{% assign dashboard_modules = "map data display search routing" | split: " " %}
+<script type="importmap">
+{
+  "imports": {
+    {% for name in dashboard_modules %}
+    {% assign module_path = '/assets/js/fungi/' | append: name | append: '.js' | relative_url %}
+    "{{ module_path }}": "{{ module_path }}{{ dashboard_release }}"{% unless forloop.last %},{% endunless %}
+    {% endfor %}
+  }
+}
+</script>
+<script type="module" src="{{ '/assets/js/fungi-dashboard.js' | relative_url }}{{ dashboard_release }}"></script>

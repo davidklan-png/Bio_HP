@@ -227,7 +227,7 @@ function bucketClass(n) { return 'fd-map__b' + bucket(n); }
 var STREET_ASSETS = [
   { tag: 'link', href: '/assets/vendor/leaflet/leaflet.css' },
   { tag: 'script', src: '/assets/vendor/leaflet/leaflet.js' },
-  { tag: 'script', src: '/assets/js/fungi-field-map.js' }
+  { tag: 'script', src: '/assets/js/fungi-field-map.js' + new URL(import.meta.url).search }
 ];
 function injectAssets(doc, list) {
   return Promise.all(list.map(function (a) {

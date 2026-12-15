@@ -466,7 +466,7 @@ describe('name search (TASK-014): page wiring (source level)', () => {
     assert.ok(/names\.pending = speciesFiles\(\)/.test(fn('loadSummary')) && /\.then\(function \(st\) \{ names\.pending = null; return st; \}\);\s*return names\.pending;/.test(fn('loadSummary')), 'the load shares its promise and clears it when settled');
     const run = fn('run');
     assert.ok(!/fetch\(|loadSummary\(/.test(run), 'the input handler fetches nothing itself');
-    assert.ok(/search\.live = false; \}/.test(fn('finish')) && /if \(search\.live && \(!results\.hidden \|\| doc\.activeElement === input\)\) run\(\);/.test(src),
+    assert.ok(/search\.live = false;/.test(fn('finish')) && /if \(search\.live && \(!results\.hidden \|\| doc\.activeElement === input\)\) run\(\);/.test(src),
       'a pick ends the query: a payload landing afterwards never reopens the popup');
     assert.ok(/var latin = isLatinQuery\(q\);\s*ensureNameSearch\(\);/.test(run), 'the first query, any script, asks for both name files (TASK-015)');
     assert.ok(/names: names\.status === 'ready' \|\| nameIndex\.status === 'ready' \?/.test(run) &&
@@ -573,8 +573,10 @@ describe('name search (TASK-014): page wiring (source level)', () => {
     // and queued for the next frame; the outline move (a jump of 4+ levels) is immediate — so
     // the queued one ran last and dragged the map back: genus → species showed all of Japan.
     assert.ok(!/JAPAN_BOX/.test(fn('openNameShell')), 'opening a panel leaves the camera to nameOutlined()');
-    assert.ok(/if \(push\) \{ state\.box = JAPAN_BOX; drawViews\(\); if \(root\.location\.hash\) pushUrl\(root\.location\.pathname\); \}/.test(fn('closeName')),
-      "only a visitor's close (the chip, Escape) returns the camera itself");
+    const close = fn('closeName');
+    assert.ok(/if \(push\) \{\s*\$\('fd-search-input'\)\.value = '';\s*state\.q = '';\s*state\.box = JAPAN_BOX;\s*drawViews\(\);\s*renderMapSpecies\(\);\s*if \(root\.location\.hash\) pushUrl\(root\.location\.pathname\);\s*\}/.test(close),
+      "closing via chip or Escape clears the search, resets the camera and refreshes the ranking");
+    assert.equal((close.match(/JAPAN_BOX/g) || []).length, 1, 'no other camera reset on close');
     assert.ok(/state\.box = JAPAN_BOX; drawViews\(\);/.test(fn('showNameMiss')), 'a miss has no outline: the Japan view');
     // the internal callers of closeName() each set the camera themselves
     assert.ok(/state\.box = zoomBox\(row\.bbox\);/.test(fn('selectArea')) && /state\.box = JAPAN_BOX;/.test(fn('clearArea')));
@@ -595,8 +597,8 @@ describe('name search (TASK-014): page wiring (source level)', () => {
     assert.ok(inc.indexOf('id="fd-name"') > inc.indexOf('class="fd-card fd-inspector"') && inc.indexOf('id="fd-name"') < inc.indexOf('class="fd-national"'), 'the panel lives in the inspector');
     for (const s of ['種まで同定された記録のある地域', 'Areas with species-level records', 'fd-map__outline--dash', 'id="fd-legend-name"']) assert.ok(inc.includes(s), s);
     assert.ok(inc.includes('島・地名・学名・和名で検索') && inc.includes('Search islands, places, scientific or Japanese names'), 'label and placeholder');
-    assert.strictEqual((inc.match(/Search islands, places, scientific or Japanese names/g) || []).length, 2, 'label and placeholder');
-    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped');
+    assert.ok(inc.includes('Search a place or species'), 'short phone placeholder');
+    assert.ok(inc.includes('?v=2026-12-15-1'), 'CSS stamp bumped');
     assert.ok(/\.fd-legend__name \{ display: none; \}/.test(css) && /\.fd-legend__name\.is-on \{ display: contents; \}/.test(css));
     assert.ok(/\.fd-legend i\.fd-map__outline \{[^}]*border: 2px solid var\(--fd-sel-core\)/.test(css) && !/--fd-name/.test(css), 'outline swatches reuse the selection tokens: no new colour token');
     assert.ok(/\.fd-name \.fd-seg button \{ min-height: 44px; \}/.test(css), '44 px targets in the secondary list');
@@ -968,6 +970,6 @@ describe('Japanese names v2 (TASK-019): page wiring (source level)', () => {
     assert.ok(!/names\.json|loadNameIndex\(|ensureNameSearch\(|renderNameSources/.test(start), 'boot requests no names bundle, so the attribution waits for the data');
   });
   it('the include carries the bumped stamp', () => {
-    assert.ok(inc.includes('?v=2026-12-02-1'), 'CSS stamp bumped');
+    assert.ok(inc.includes('?v=2026-12-15-1'), 'CSS stamp bumped');
   });
 });

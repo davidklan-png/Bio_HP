@@ -231,7 +231,41 @@ function nextTab(current, step) {
   return TABS[(i + (step % TABS.length) + TABS.length) % TABS.length];
 }
 
+function areaMeta(sel, t, matches) {
+  var tot = sel.detail ? sel.detail.totals : { records: sel.row.records, species: sel.row.species };
+  var meta = [fmtInt(tot.records) + ' ' + t('records'), fmtInt(tot.species) + ' ' + t('species')];
+  if (sel.detail) {
+    if (tot.squares) meta.push(fmtInt(tot.squares) + ' ' + t('squares'));
+    if (tot.by_name) meta.push(fmtInt(tot.by_name) + ' ' + t('byName'));
+    if (tot.unresolved) meta.push(fmtInt(tot.unresolved) + ' ' + t('unresolved'));
+  }
+  if (matches != null) meta.push(t('matching').replace('{n}', fmtInt(matches)));
+  return meta;
+}
+
+function leadRows(leads, lang) {
+  var head = lang === 'ja'
+    ? ['種', '科', '近隣国の記録', 'MOの記録', '次の確認']
+    : ['Species', 'Family', 'Nearby records', 'MO records', 'What to check'];
+  var mobile = [];
+  var body = leads.map(function (l) {
+    var url = gbifTaxonUrl(l[5], l[6], l[0]);
+    var link = '<a href="' + url + '" target="_blank" rel="noopener"><i>' + esc(l[0]) + '</i></a>';
+    var action = esc(triage(l[4], lang));
+    var family = esc(familyLabel(l[1], lang));
+    mobile.push('<li>' + link + '<div>' + action + '</div><details><summary>' + family + '</summary>' +
+      head[2] + ' · ' + fmtInt(l[2]) + ' / ' + head[3] + ' · ' + fmtInt(l[3]) + '</details></li>');
+    return '<tr><td>' + link + '</td><td>' + family + '</td><td class="num">' +
+      fmtInt(l[2]) + '</td><td class="num">' + fmtInt(l[3]) + '</td><td>' + action + '</td></tr>';
+  }).join('');
+  var table = '<thead><tr>' + head.map(function (h, i) {
+    return '<th' + (i === 2 || i === 3 ? ' class="num"' : '') + '>' + esc(h) + '</th>';
+  }).join('') + '</tr></thead><tbody>' + body + '</tbody>';
+  return { mobile: mobile.join(''), table: table };
+}
+
 export {
+  areaMeta, leadRows,
   MONTHS_EN, SPECIES_T, TABS, areaEvidenceMix, esc, familyLabel, findSpeciesEntry, fmtInt,
   gbifTaxonUrl, label, markersHtml, methodSnapshot, missingCoordsPct, monthName, monthStrip,
   nextTab, pct, speciesDetailsHtml, speciesMarkers, speciesNameCell, speciesSlugFor, st,

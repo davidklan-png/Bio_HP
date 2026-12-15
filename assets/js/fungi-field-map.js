@@ -2,9 +2,9 @@
  * same-origin under /assets/vendor/leaflet/) over GSI Pale raster tiles, with the mesh
  * squares redrawn as exact JIS rectangles on a canvas renderer.
  *
- * This file is injected by assets/js/fungi-dashboard.js only when Street map is pressed,
- * so nothing here — and no tile — is requested before that. Pure helpers are exported for
- * tests/fungi_field_map.test.js. Rectangle edges are rebuilt from integer keys via the
+ * The national view uses the same Natural Earth land polygons as the SVG.
+ * GSI tiles load only for detail, or when local geography is unavailable.
+ * Rectangle edges are rebuilt from integer keys via the
  * dashboard's exported cellEdges, never from rounded published centres.
  */
 (function (root) {
@@ -17,6 +17,7 @@
   var TILE_TIMEOUT = 12000;   // no tile at all within this: back to the SVG
   var TILE_MIN_ZOOM = 5;      // GSI Pale zoom bands (native tiles)
   var TILE_MIN_DISPLAY = 3;   // display floor: national fits land at z3-4, z5 tiles upscale
+  var DETAIL_ZOOM = 7;
   var TILE_MAX_ZOOM = 18;
 
   function parseKey(key) {
@@ -32,15 +33,17 @@
   }
   function clampZoom(z) { return Math.max(0, Math.min(ENTRY_MAX_ZOOM, z)); }
   function mercY(lat) { return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)); }
-  // Largest whole web-mercator zoom that fits the box in both axes, never above the cap.
+  // Quarter steps use the space around Japan without cropping the outer islands.
   function fitZoom(box, wPx, hPx) {
     if (!box || wPx <= 0 || hPx <= 0 || box.lonMax - box.lonMin <= 0) return clampZoom(0);
     var zx = Math.log2((wPx * 360) / (256 * (box.lonMax - box.lonMin)));
     var zy = Math.log2((hPx * 2 * Math.PI) / (256 * Math.abs(mercY(box.latMax) - mercY(box.latMin))));
-    return clampZoom(Math.floor(Math.min(zx, zy)));
+    // Keep detailed raster labels sharp at their native scale on entry.
+    var z = Math.min(zx, zy);
+    return clampZoom(z >= DETAIL_ZOOM ? Math.floor(z) : Math.min(DETAIL_ZOOM - 0.75, Math.floor(z * 4) / 4));
   }
   // Entry/exit state machine. Tile URLs may only be constructed while mode === 'street',
-  // which is the budget guard: no tile request can precede the Street map press.
+  // detailed mapping is enabled.
   function streetMachine() {
     var mode = 'svg', fallback = false;
     return {
@@ -114,6 +117,54 @@
     return x.createPattern(tile, 'repeat');
   }
 
+  // City labels are for orientation, never derived from specimen locations.
+  // Choose labels in priority order and leave the zoom controls unobstructed.
+  function overviewLayer(L, view, ref, lang) {
+    // Separate renderers have independent paint order. The mesh canvas
+    // must stay above the land SVG even after switching back from tiles.
+    view.createPane('geography').style.zIndex = '250';
+    var coast = L.geoJSON({ type: 'MultiPolygon', coordinates: ref.land }, {
+      pane: 'geography', interactive: false, smoothFactor: 0.5, className: 'fd-coast',
+      attribution: 'Natural Earth'
+    });
+    var cities = L.layerGroup().addTo(view);
+    var byName = new Map(ref.places.map(p => [p.en, p]));
+    var priority = ['Tokyo', 'Sapporo', 'Osaka', 'Fukuoka', 'Naha', 'Sendai', 'Hiroshima',
+      'Kagoshima', 'Niigata', 'Nagoya', 'Kanazawa', 'Kyoto', 'Kobe', 'Yokohama', 'Nagano'];
+    function labelCities() {
+      cities.clearLayers();
+      var bounds = view.getSize(), used = [];
+      priority.forEach(function (name) {
+        var place = byName.get(name);
+        if (!place) return;
+        var at = [place.at[1], place.at[0]], point = view.latLngToContainerPoint(at);
+        var text = lang === 'ja' ? place.ja : place.en;
+        var width = text.length * (lang === 'ja' ? 13 : 7) + 12;
+        var left = ['Fukuoka', 'Osaka', 'Hiroshima', 'Niigata', 'Kanazawa'].includes(name);
+        if (point.x < width) left = false;
+        if (point.x + width > bounds.x - 8) left = true;
+        var x = point.x - (left ? width : 0), y = point.y;
+        if (x < 4 || x + width > bounds.x - 4 || y < 15 || y > bounds.y - 32 ||
+            (x + width > bounds.x - 58 && y < 160)) return;
+        if (used.some(b => Math.abs(b.y - y) < 18 && b.x < x + width && x < b.end)) return;
+        used.push({ x: x, end: x + width, y: y });
+        var label = doc.createElement('span');
+        label.textContent = text;
+        L.marker(at, { interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'fd-city' + (left ? ' fd-city--left' : ''),
+            html: label, iconSize: [6, 6], iconAnchor: [3, 3] })
+        }).addTo(cities);
+      });
+    }
+    return function (show) {
+      if (show && !view.hasLayer(coast)) coast.addTo(view).bringToBack();
+      if (!show && view.hasLayer(coast)) view.removeLayer(coast);
+      // Keep bilingual anchors at regional scales. At street scale use the tile labels.
+      if (view.getZoom() <= ENTRY_MAX_ZOOM) labelCities();
+      else cities.clearLayers();
+    };
+  }
+
   // ctx: { container, shared (dashboard api), latestOnly, box(), mesh(), tapAt(lat,lon),
   //        selectedKeys(), locCell(), squareCell(), nameOutlines(), researchView(),
   //        onEvent(kind) } with kind 'ready'|'fail'|'exit'. researchView(), when non-null,
@@ -135,11 +186,25 @@
     var reduced = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Zoom by wheel and pinch as well as the buttons: the street map is the primary
     // map now, so it takes standard map gestures inside its own container.
-    var view = L.map(el, { trackResize: true, fadeAnimation: !reduced, zoomAnimation: !reduced,
+    var view = L.map(el, { trackResize: true, fadeAnimation: !reduced, zoomAnimation: false,
+      minZoom: TILE_MIN_DISPLAY, maxZoom: TILE_MAX_ZOOM, zoomSnap: 0.25,
       scrollWheelZoom: true, zoomControl: false });
-    L.control.zoom({ position: 'topright' }).addTo(view); // the on-map legend owns the bottom edge at every width
-    view.setView([(box.latMin + box.latMax) / 2, (box.lonMin + box.lonMax) / 2],
-      fitZoom(box, el.clientWidth || 320, el.clientHeight || 320));
+    var zoom = L.control.zoom({ position: 'topright' }).addTo(view);
+    view.attributionControl.setPrefix('<a href="https://leafletjs.com/">Leaflet</a>');
+    L.control.scale({ imperial: false, maxWidth: 85 }).addTo(view);
+    var fitButton = L.DomUtil.create('button', 'fd-fit', zoom.getContainer());
+    fitButton.type = 'button';
+    fitButton.title = ctx.lang === 'ja' ? '表示範囲を元に戻す' : 'Fit map to selection or Japan';
+    fitButton.setAttribute('aria-label', fitButton.title);
+    fitButton.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    function fit(b) {
+      var lat = Math.atan(Math.sinh((mercY(b.latMin) + mercY(b.latMax)) / 2)) * 180 / Math.PI;
+      view.setView([lat, (b.lonMin + b.lonMax) / 2],
+        fitZoom(b, el.clientWidth || 320, el.clientHeight || 320), { animate: false });
+    }
+    fitButton.addEventListener('click', function () { fit(ctx.box()); });
+    fit(box);
+    var overview = ctx.geography && overviewLayer(L, view, ctx.geography, ctx.lang);
     var renderer = L.canvas();
     var pal = palette(el), palKey = pal.b.join() + pal.core, lastRvKey = null;
     var mesh = ctx.mesh();
@@ -242,7 +307,7 @@
 
     m.ready(); // from here (and only here) tile URLs may be constructed
     var tiles = L.tileLayer(TILE_URL, {
-      minZoom: TILE_MIN_DISPLAY, minNativeZoom: TILE_MIN_ZOOM, maxZoom: TILE_MAX_ZOOM, attribution: ATTRIBUTION,
+      minZoom: overview ? DETAIL_ZOOM : TILE_MIN_DISPLAY, minNativeZoom: TILE_MIN_ZOOM, maxZoom: TILE_MAX_ZOOM, attribution: ATTRIBUTION,
       detectRetina: false, keepBuffer: 0, updateWhenIdle: true, updateWhenZooming: false
     });
     var loaded = 0, errored = 0, watchdog = null, settled = false;
@@ -268,9 +333,9 @@
     tiles.on('tileload', function () {
       if (!req.isCurrent(token)) return;
       loaded++;
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
       if (!settled) {
         settled = true;
-        if (watchdog) { clearTimeout(watchdog); watchdog = null; }
         ctx.onEvent('ready');
       }
     });
@@ -279,10 +344,26 @@
       errored++;
       if (fallbackDecision(loaded, errored) === 'fallback') close('fail');
     });
-    tiles.addTo(view);
-    watchdog = setTimeout(function () {
-      if (req.isCurrent(token) && loaded === 0) close('fail');
-    }, TILE_TIMEOUT);
+    // Only arm the failure timer when a tile has actually been requested.
+    // Leaflet rounds fractional zooms when choosing the native tile level.
+    function updateBase() {
+      var local = overview && Math.round(view.getZoom()) < DETAIL_ZOOM;
+      if (overview) overview(local);
+      if (local) {
+        if (view.hasLayer(tiles)) view.removeLayer(tiles);
+        if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+        loaded = errored = 0;
+        return;
+      }
+      if (view.hasLayer(tiles)) return;
+      tiles.addTo(view);
+      watchdog = setTimeout(function () {
+        if (req.isCurrent(token) && loaded === 0) close('fail');
+      }, TILE_TIMEOUT);
+    }
+    view.on('moveend', updateBase);
+    updateBase();
+    if (overview && !view.hasLayer(tiles)) ctx.onEvent('ready');
     view.on('click', function (e) { ctx.tapAt(e.latlng.lat, e.latlng.lng); });
 
     if (root.MutationObserver) { // theme swap re-tints the canvas fills
@@ -303,8 +384,7 @@
         var b = ctx.box();
         if (b !== fitted) {
           fitted = b;
-          view.setView([(b.latMin + b.latMax) / 2, (b.lonMin + b.lonMax) / 2],
-            fitZoom(b, el.clientWidth || 320, el.clientHeight || 320));
+          fit(b);
         }
         drawOverlays();
       },
